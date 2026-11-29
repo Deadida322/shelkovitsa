@@ -89,6 +89,8 @@ export class ProductImportService {
 		const sizeMap = await loadSizeMap();
 		const errorRows: unknown[][] = [];
 		let isFirstRow = true;
+		/** Внутри одного файла: повторный hit того же варианта (склейка цветов) → суммируем amount */
+		const touchedProductIds = new Set<number>();
 
 		await this.readRows(filePath, async ({ number, values: rowValues }) => {
 			// строка заголовка выгрузки («Код», «Категория», …, «Цена»)
@@ -119,7 +121,12 @@ export class ProductImportService {
 					return;
 				}
 
-				const pending = await this.importRow(product, colorMap, sizeMap);
+				const pending = await this.importRow(
+					product,
+					colorMap,
+					sizeMap,
+					touchedProductIds
+				);
 				if (downloadImages) {
 					await this.downloadImages(pending);
 				}
@@ -197,7 +204,8 @@ export class ProductImportService {
 	private async importRow(
 		productDto: ParseProductArticleDto,
 		colorMap: Map<string, string>,
-		sizeMap: Map<string, string>
+		sizeMap: Map<string, string>,
+		touchedProductIds: Set<number>
 	): Promise<PendingImages> {
 		const mappedColor = colorMap.get(productDto.color.name);
 		if (!mappedColor) {
@@ -244,17 +252,23 @@ export class ProductImportService {
 				withDeleted: true
 			});
 			if (existProduct) {
+				// Первый hit в этом файле — взять amount из строки; склейка цветов — сумма
+				const amount = touchedProductIds.has(existProduct.id)
+					? (existProduct.amount ?? 0) + productDto.amount
+					: productDto.amount;
 				await manager.update(Product, existProduct.id, {
-					amount: productDto.amount,
+					amount,
 					deleted_at: null
 				});
+				touchedProductIds.add(existProduct.id);
 			} else {
-				await manager.save(Product, {
+				const created = await manager.save(Product, {
 					amount: productDto.amount,
 					productColor: color,
 					productSize: size,
 					productArticle: article
 				});
+				touchedProductIds.add(created.id);
 			}
 
 			return {
