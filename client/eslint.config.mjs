@@ -21,6 +21,7 @@ export default antfu(
             'coverage/**',
             '**/*.json',
             '**/*.jsonc',
+            '**/*.md',
         ],
     },
     prettier,
