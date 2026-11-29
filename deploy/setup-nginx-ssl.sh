@@ -10,6 +10,7 @@
 #   # export SERVER_NAMES='test.shelkovitsa.ru'
 #   # export LETSENCRYPT_LIVE_NAME='test.shelkovitsa.ru'
 #   # export EXTRA_DOMAINS='www.test.shelkovitsa.ru'
+#   # закрыть стенд: export BASIC_AUTH_USER_FILE=/etc/nginx/.htpasswd-shelkovitsa
 #   sudo -E ./setup-nginx-ssl.sh
 #
 # Дальше деплой только кодом: ./deploy.sh (nginx не перезаписывается).
@@ -22,6 +23,8 @@ if [[ "${EUID:-0}" -ne 0 ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=nginx-site-auth.sh
+source "$SCRIPT_DIR/nginx-site-auth.sh"
 PROJECT_DIR="${PROJECT_DIR:-/var/www/shelkovitsa}"
 DOMAIN="${DOMAIN:-}"
 EMAIL="${EMAIL:-}"
@@ -71,6 +74,7 @@ else
 fi
 
 log "шаг 3/3: полный nginx + SSL пути (LETSENCRYPT_LIVE_NAME=$LETSENCRYPT_LIVE_NAME)"
+write_site_auth_snippet || die "не удалось записать basic-auth сниппет"
 write_from_template "$PROJECT_DIR/deploy/nginx.conf"
 nginx -t
 systemctl reload nginx

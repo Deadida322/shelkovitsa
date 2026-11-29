@@ -173,6 +173,29 @@ sudo ./deploy.sh
 
 При необходимости задайте переменные (см. [ниже](#переменные-окружения-и-примеры-запуска)).
 
+## Закрыть тестовый стенд паролем (HTTP Basic Auth)
+
+На проде **не** включать. На `test.*` — браузер один раз спросит логин/пароль, дальше сайт как обычно (корзина, админка, вход в аккаунт — без изменений).
+
+```bash
+# один раз: файл паролей
+sudo apt-get install -y apache2-utils
+sudo htpasswd -c /etc/nginx/.htpasswd-shelkovitsa team   # -c только при создании файла
+# добавить ещё пользователя: sudo htpasswd /etc/nginx/.htpasswd-shelkovitsa other
+
+# применить nginx из репозитория
+cd /var/www/shelkovitsa/deploy
+export PROJECT_DIR=/var/www/shelkovitsa
+export DOMAIN=test.shelkovitsa.ru
+export SERVER_NAMES='test.shelkovitsa.ru'
+export LETSENCRYPT_LIVE_NAME='test.shelkovitsa.ru'
+export BASIC_AUTH_USER_FILE=/etc/nginx/.htpasswd-shelkovitsa
+sudo -E ./apply-nginx.sh
+```
+
+Выключить: снова `apply-nginx.sh` **без** `BASIC_AUTH_USER_FILE`.  
+Проверка здоровья в `deploy.sh` ходит на `127.0.0.1:8000` и Basic Auth не затрагивает.
+
 ## Переменные окружения и примеры запуска
 
 Переменные передаются через **окружение процесса**. Удобные способы:

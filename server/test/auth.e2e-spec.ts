@@ -83,7 +83,8 @@ describe('Auth (e2e)', () => {
 	});
 
 	it('регистрация без телефона допускается', async () => {
-		const { tel: _tel, ...withoutTel } = CUSTOMER;
+		const withoutTel = { ...CUSTOMER };
+		delete withoutTel.tel;
 		const res = await request(app.getHttpServer())
 			.post('/api/auth/register')
 			.send({
