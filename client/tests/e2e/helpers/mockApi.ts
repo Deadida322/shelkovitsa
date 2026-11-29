@@ -196,7 +196,7 @@ export async function installMockApi(page: Page, options: MockOptions = {}) {
             );
             return json(route, { data: filtered, count: filtered.length });
         }
-        if (path === '/api/admin/order') {
+        if (method === 'GET' && path.startsWith('/api/admin/order')) {
             const q = (query.get('query') || '').toLowerCase();
             const statusFilter = query.get('status');
             const deliveryTypeId = query.get('deliveryTypeId');

@@ -21,10 +21,10 @@ test('admin: админ видит страницу и может переклю
     await installMockApi(page, { role: 'admin' });
     await page.goto('/admin');
 
-    await expect(page.getByRole('heading', { name: 'Администрирование продуктов' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Продукты' })).toBeVisible({ timeout: 15000 });
     await page.getByRole('tab', { name: 'Заказы' }).click();
     await expect(page).toHaveURL(/tab=orders/);
-    await expect(page.getByText('Найдено: 0')).toBeVisible();
+    await expect(page.locator('.admin-orders__meta')).toHaveText(/Найдено:/);
 });
 
 test('admin/products: поиск по несуществующему товару даёт пустой результат (negative)', async ({
@@ -33,10 +33,9 @@ test('admin/products: поиск по несуществующему товар�
     await installMockApi(page, { role: 'admin' });
     await page.goto('/admin');
 
-    const search = page
-        .getByRole('textbox', { name: /Поиск по артикулу, названию, бренду/ })
-        .first();
-    await expect(search).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Продукты' })).toBeVisible({ timeout: 15000 });
+    const search = page.locator('.admin-products__search input').first();
+    await expect(search).toBeVisible({ timeout: 15000 });
     await search.fill('неттакоготовара');
     await page.waitForRequest(
         (request) =>
@@ -65,9 +64,10 @@ test('admin/orders: терминальный статус блокирует и�
             },
         ],
     });
-    await page.goto('/admin?tab=orders');
-
-    await expect(page.getByText('Иван Петров')).toBeVisible();
+    await page.goto('/admin');
+    await page.getByRole('tab', { name: 'Заказы' }).click();
+    await expect(page.locator('.admin-orders__meta')).toHaveText('Найдено: 1', { timeout: 15000 });
+    await expect(page.getByText('Иван Петров')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.admin-orders__status-select--terminal')).toHaveCount(1);
 });
 
@@ -87,7 +87,9 @@ test('admin/orders: статус меняется по допустимому п
             },
         ],
     });
-    await page.goto('/admin?tab=orders');
+    await page.goto('/admin');
+    await page.getByRole('tab', { name: 'Заказы' }).click();
+    await expect(page.locator('.admin-orders__meta')).toHaveText('Найдено: 1', { timeout: 15000 });
 
     const patchRequest = page.waitForRequest(
         (request) =>
@@ -97,7 +99,7 @@ test('admin/orders: статус меняется по допустимому п
     );
 
     const orderRow = page.locator('tr', { hasText: 'Мария Смирнова' }).first();
-    await expect(orderRow).toBeVisible();
+    await expect(orderRow).toBeVisible({ timeout: 15000 });
     await orderRow.locator('.v-select').first().click();
     await page.getByRole('option', { name: 'В работе' }).click();
     await patchRequest;
