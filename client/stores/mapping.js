@@ -7,17 +7,31 @@ export const useMappingStore = defineStore('mapping', () => {
     const plainSizes = ref([]);
     const { $api } = useNuxtApp();
     const getColors = () => {
-        $api('/api/product-color').then((res) => {
-            plainColors.value = res;
-            res.forEach((item) => (colors.value[item.id] = item.name));
-        });
+        $api('/api/product-color')
+            .then((res) => {
+                plainColors.value = Array.isArray(res) ? res : [];
+                const map = {};
+                plainColors.value.forEach((item) => (map[item.id] = item.name));
+                colors.value = map;
+            })
+            .catch(() => {
+                plainColors.value = [];
+                colors.value = {};
+            });
     };
 
     const getSizes = () => {
-        $api('/api/product-size').then((res) => {
-            plainSizes.value = res;
-            res.forEach((item) => (sizes.value[item.id] = item.name));
-        });
+        $api('/api/product-size')
+            .then((res) => {
+                plainSizes.value = Array.isArray(res) ? res : [];
+                const map = {};
+                plainSizes.value.forEach((item) => (map[item.id] = item.name));
+                sizes.value = map;
+            })
+            .catch(() => {
+                plainSizes.value = [];
+                sizes.value = {};
+            });
     };
 
     return {
