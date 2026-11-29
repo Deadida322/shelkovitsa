@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
@@ -36,7 +36,9 @@ export class AuthService {
 			loginDto.password
 		);
 		if (!user) {
-			throw new UnauthorizedException('Неправильный логин или пароль');
+			// Не 401: на стенде с HTTP Basic Auth браузер перехватывает любой
+			// same-origin 401 и снова показывает окно пароля / глотает ответ fetch.
+			throw new BadRequestException('Неправильный логин или пароль');
 		}
 
 		const { access_token } = await this.generateAccess(user);

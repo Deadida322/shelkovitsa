@@ -115,7 +115,7 @@ describe('Auth (e2e)', () => {
 		await request(app.getHttpServer())
 			.post('/api/auth/login')
 			.send({ mail: CUSTOMER.mail, password: 'wrong' })
-			.expect(401);
+			.expect(400);
 
 		const res = await request(app.getHttpServer())
 			.post('/api/auth/login')

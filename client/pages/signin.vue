@@ -12,10 +12,14 @@ const isLoading = ref(false);
 
 async function onSubmit() {
     isLoading.value = true;
-    await authStore.login(user.value).catch(({ response }) => {
+    await authStore.login(user.value).catch((err) => {
+        const message =
+            err?.response?._data?.error?.message ||
+            err?.data?.error?.message ||
+            'Не удалось войти. Проверьте логин и пароль.';
         VsNotification({
             title: 'Ошибка!',
-            content: response?._data?.error?.message,
+            content: Array.isArray(message) ? message.join(', ') : String(message),
             position: 'bottom-center',
             border: 'danger',
         });

@@ -121,7 +121,7 @@ export class AuthController {
 	@Throttle(AUTH_THROTTLE)
 	@ApiOperation({ summary: 'Вход в систему' })
 	@ApiResponse({ status: 200, description: 'Успешный вход', type: UserDto })
-	@ApiResponse({ status: 401, description: 'Неверные учетные данные' })
+	@ApiResponse({ status: 400, description: 'Неверные учетные данные' })
 	@ApiBody({ type: LoginDto })
 	async login(
 		@Body() loginDto: LoginDto,
