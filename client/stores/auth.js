@@ -35,7 +35,9 @@ export const useAuthStore = defineStore('auth', () => {
                 }
             }
             const res = await api('/api/auth/me', opts);
-            user.value = { ...res };
+            // гость: 200 без профиля (null/пустой body). Не 401 — иначе Chrome
+            // снова показывает HTTP Basic Auth на защищённом стенде.
+            user.value = res?.id != null ? { ...res } : null;
         } catch {
             if (import.meta.client) {
                 user.value = null;
