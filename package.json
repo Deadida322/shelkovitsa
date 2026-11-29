@@ -1,0 +1,31 @@
+{
+    "name": "shelkovitsa-tools",
+    "private": true,
+    "scripts": {
+        "prepare": "husky",
+        "precommit:check": "lint-staged"
+    },
+    "devDependencies": {
+        "husky": "^9.1.7",
+        "lint-staged": "^16.2.6"
+    },
+    "lint-staged": {
+        "client/**/*.{js,mjs,cjs,ts,vue}": [
+            "npm --prefix client run lint",
+            "npm --prefix client exec -- prettier --write"
+        ],
+        "client/**/*.{json,md}": [
+            "npm --prefix client exec -- prettier --write"
+        ],
+        "server/**/*.{ts,js}": [
+            "npm --prefix server run lint",
+            "npm --prefix server exec -- prettier --write"
+        ],
+        "server/**/*.{json,md}": [
+            "npm --prefix server exec -- prettier --write"
+        ],
+        ".cursor/rules/**/*.mdc": [
+            "npm --prefix client exec -- prettier --write"
+        ]
+    }
+}

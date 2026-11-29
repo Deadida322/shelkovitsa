@@ -345,14 +345,23 @@ watch(
         isProductsLoading.value = true;
         $api('/api/product-article', {
             query: payload.value,
-        }).then((res) => {
-            if (requestId !== lastRequest) {
-                return;
-            }
-            shopItems.value = res.data;
-            totalItems.value = res.count;
-            isProductsLoading.value = false;
-        });
+        })
+            .then((res) => {
+                if (requestId !== lastRequest) {
+                    return;
+                }
+                shopItems.value = res.data;
+                totalItems.value = res.count;
+                isProductsLoading.value = false;
+            })
+            .catch(() => {
+                if (requestId !== lastRequest) {
+                    return;
+                }
+                shopItems.value = [];
+                totalItems.value = 0;
+                isProductsLoading.value = false;
+            });
     },
     { immediate: true, deep: true },
 );
