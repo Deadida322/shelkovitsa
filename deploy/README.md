@@ -175,25 +175,28 @@ sudo ./deploy.sh
 
 ## Закрыть тестовый стенд паролем (HTTP Basic Auth)
 
-На проде **не** включать. На `test.*` — браузер один раз спросит логин/пароль, дальше сайт как обычно (корзина, админка, вход в аккаунт — без изменений).
+На проде **не** включать. На `test.*` — браузер один раз спросит логин/пароль, дальше HTML/API как обычно.
+
+Без пароля остаются `/static/`, `/_ipx/`, `/_nuxt/`, `/favs/` — иначе IPX (серверный fetch картинок) и
+Chrome (manifest без Basic) сыплют 401 и снова открывают окно пароля.
 
 ```bash
 # один раз: файл паролей
-sudo apt-get install -y apache2-utils
-sudo htpasswd -c /etc/nginx/.htpasswd-shelkovitsa team   # -c только при создании файла
-# добавить ещё пользователя: sudo htpasswd /etc/nginx/.htpasswd-shelkovitsa other
+apt-get install -y apache2-utils
+htpasswd -c /etc/nginx/.htpasswd-shelkovitsa team   # -c только при создании файла
+# добавить ещё пользователя: htpasswd /etc/nginx/.htpasswd-shelkovitsa other
 
-# применить nginx из репозитория
+# если вы уже root — без sudo (на части VPS sudo -E срезает env):
 cd /var/www/shelkovitsa/deploy
 export PROJECT_DIR=/var/www/shelkovitsa
 export DOMAIN=test.shelkovitsa.ru
 export SERVER_NAMES='test.shelkovitsa.ru'
 export LETSENCRYPT_LIVE_NAME='test.shelkovitsa.ru'
 export BASIC_AUTH_USER_FILE=/etc/nginx/.htpasswd-shelkovitsa
-sudo -E ./apply-nginx.sh
+./apply-nginx.sh
 ```
 
-Выключить: снова `apply-nginx.sh` **без** `BASIC_AUTH_USER_FILE`.  
+Выключить: снова `./apply-nginx.sh` **без** `BASIC_AUTH_USER_FILE`.  
 Проверка здоровья в `deploy.sh` ходит на `127.0.0.1:8000` и Basic Auth не затрагивает.
 
 ## Переменные окружения и примеры запуска
