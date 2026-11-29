@@ -33,13 +33,19 @@ test('admin/products: поиск по несуществующему товар�
     await installMockApi(page, { role: 'admin' });
     await page.goto('/admin');
 
-    const search = page.getByRole('textbox', { name: /Поиск по артикулу, названию, бренду/ }).first();
+    const search = page
+        .getByRole('textbox', { name: /Поиск по артикулу, названию, бренду/ })
+        .first();
     await expect(search).toBeVisible();
     await search.fill('неттакоготовара');
     await page.waitForRequest(
         (request) =>
             request.url().includes('/api/admin/product-article?') &&
-            request.url().includes('query=%D0%BD%D0%B5%D1%82%D1%82%D0%B0%D0%BA%D0%BE%D0%B3%D0%BE%D1%82%D0%BE%D0%B2%D0%B0%D1%80%D0%B0'),
+            request
+                .url()
+                .includes(
+                    'query=%D0%BD%D0%B5%D1%82%D1%82%D0%B0%D0%BA%D0%BE%D0%B3%D0%BE%D1%82%D0%BE%D0%B2%D0%B0%D1%80%D0%B0',
+                ),
     );
 
     await expect(page.getByText('Ничего не найдено — измените или сбросьте фильтры')).toBeVisible();

@@ -24,9 +24,7 @@ test('поиск в каталоге обновляет query и результ�
     await search.click();
     await search.type('Премиум');
     await filteredRequest;
-    await expect
-        .poll(() => new URL(page.url()).searchParams.get('q'))
-        .toBe('Премиум');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Премиум');
     await expect(page.getByText('Комплект Премиум')).toBeVisible();
 });
 

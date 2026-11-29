@@ -19,8 +19,8 @@ const CART_DISABLED_EXACT = ['/deliver', '/orders', '/signin', '/signup', '/reco
 const CART_DISABLED_PREFIXES = ['/admin'];
 
 const shouldDisableCart = (path) =>
-    CART_DISABLED_PREFIXES.some((prefix) => path.startsWith(prefix))
-    || CART_DISABLED_EXACT.includes(path);
+    CART_DISABLED_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+    CART_DISABLED_EXACT.includes(path);
 
 watch(
     () => route.path,
