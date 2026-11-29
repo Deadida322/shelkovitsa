@@ -28,6 +28,7 @@ import { LoginDto } from './dto/LoginDto';
 import { ForgotPasswordDto } from './dto/ForgotPasswordDto';
 import { ResetPasswordDto } from './dto/ResetPasswordDto';
 import { Response, Request } from 'express';
+import { Auth } from 'src/decorators/auth';
 import { Throttle } from '@nestjs/throttler';
 
 // Защита от перебора паролей и массовой регистрации
@@ -133,15 +134,12 @@ export class AuthController {
 	}
 
 	@Get('me')
-	@ApiOperation({
-		summary: 'Текущий пользователь (гость — null, без 401)',
-		description:
-			'Публичный эндпоинт: без сессии 200 + null. Иначе браузер за Basic Auth на стенде снова спрашивает пароль на каждый 401.'
-	})
+	@Auth()
+	@ApiOperation({ summary: 'Получить информацию о текущем пользователе' })
 	@ApiCookieAuth('access_token')
-	@ApiResponse({ status: 200, description: 'Пользователь или null', type: UserDto })
+	@ApiResponse({ status: 200, description: 'Информация о пользователе', type: UserDto })
 	async getMe(@Req() request: Request) {
-		return request.user ?? null;
+		return request.user;
 	}
 
 	@Post('logout')

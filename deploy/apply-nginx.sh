@@ -8,8 +8,6 @@
 #   # без www:
 #   export SERVER_NAMES='test.shelkovitsa.ru'
 #   export LETSENCRYPT_LIVE_NAME='test.shelkovitsa.ru'
-#   # закрыть стенд паролем (опционально):
-#   # export BASIC_AUTH_USER_FILE=/etc/nginx/.htpasswd-shelkovitsa
 #   sudo -E ./apply-nginx.sh
 #
 set -euo pipefail
@@ -17,8 +15,6 @@ set -euo pipefail
 [[ "${EUID:-0}" -eq 0 ]] || { echo "запускайте: sudo -E $0" >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=nginx-site-auth.sh
-source "$SCRIPT_DIR/nginx-site-auth.sh"
 PROJECT_DIR="${PROJECT_DIR:-/var/www/shelkovitsa}"
 DOMAIN="${DOMAIN:-}"
 SERVER_NAMES="${SERVER_NAMES:-${DOMAIN:+$DOMAIN www.$DOMAIN}}"
@@ -35,8 +31,6 @@ log() { echo "[apply-nginx] $*"; }
 [[ -d "$NUXT_PUBLIC/_nuxt" ]] || die "нет $NUXT_PUBLIC/_nuxt — сначала успешный npm run build фронта (deploy.sh)"
 
 SERVER_NAMES="${SERVER_NAMES:-$DOMAIN}"
-
-write_site_auth_snippet || die "не удалось записать basic-auth сниппет"
 
 tmp="$(mktemp)"
 sed \
