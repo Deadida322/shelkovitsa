@@ -102,7 +102,7 @@ export async function installMockApi(page: Page, options: MockOptions = {}) {
             if (role === 'user') {
                 return json(route, { id: 2, mail: 'user@shelkovitsa.local', isAdmin: false });
             }
-            return json(route, null);
+            return json(route, { error: { message: 'Unauthorized' } }, 401);
         }
         if (path === '/api/user/basket') {
             return method === 'PUT' ? json(route, { ok: true }) : json(route, []);

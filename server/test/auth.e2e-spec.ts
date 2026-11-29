@@ -175,9 +175,7 @@ describe('Auth (e2e)', () => {
 		const customer = await registerAgent(app, CUSTOMER);
 		const listBody = { page: 0, itemsPerPage: 10 };
 
-		expect(
-			(await request(app.getHttpServer()).get('/api/auth/me').expect(200)).body?.id
-		).toBeUndefined();
+		await request(app.getHttpServer()).get('/api/auth/me').expect(401);
 		await request(app.getHttpServer())
 			.get('/api/admin/order')
 			.query(listBody)
@@ -200,12 +198,12 @@ describe('Auth (e2e)', () => {
 			CUSTOMER.mail
 		]);
 
-		expect((await customer.get('/api/auth/me').expect(200)).body?.id).toBeUndefined();
+		await customer.get('/api/auth/me').expect(401);
 	});
 
 	it('logout сбрасывает куку', async () => {
 		const customer = await registerAgent(app, CUSTOMER);
 		await customer.post('/api/auth/logout').expect(201);
-		expect((await customer.get('/api/auth/me').expect(200)).body?.id).toBeUndefined();
+		await customer.get('/api/auth/me').expect(401);
 	});
 });
