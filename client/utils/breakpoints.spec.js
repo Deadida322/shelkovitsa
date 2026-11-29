@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     CATEGORIES_BREAKPOINT_PX,
+    categoriesUiForWidth,
     COMPACT_LAYOUT_PX,
     DISPLAY_NAMES,
     NAV_BREAKPOINT_PX,
-    VUETIFY_MIN_WIDTH,
-    categoriesUiForWidth,
     navFlagsForWidth,
+    VUETIFY_MIN_WIDTH,
     vuetifyNameForWidth,
 } from './breakpoints.js';
 

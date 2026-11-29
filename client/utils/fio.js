@@ -5,7 +5,7 @@ export const FIO_MIN_LENGTH = 5;
 export const FIO_MAX_LENGTH = 120;
 
 export const FIO_PATTERN =
-    /^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё'’\-]*(?:[ ]+[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё'’\-]*){1,4}$/u;
+    /^[A-Za-z\p{Script=Cyrillic}][A-Za-z\p{Script=Cyrillic}'’\-]*(?: +[A-Za-z\p{Script=Cyrillic}][A-Za-z\p{Script=Cyrillic}'’\-]*){1,4}$/u;
 
 export function normalizeFio(value) {
     if (typeof value !== 'string') {

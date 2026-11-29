@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test';
 
 type Role = 'guest' | 'user' | 'admin';
 
-type MockOptions = {
+interface MockOptions {
     role?: Role;
     loginMode?: 'success-admin' | 'success-user' | 'invalid';
     orders?: Array<{
@@ -27,7 +27,7 @@ type MockOptions = {
             };
         }>;
     }>;
-};
+}
 
 const catalogItems = [
     { id: 201, name: 'Комплект Базовый', price: 199000, productFiles: [] },
