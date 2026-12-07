@@ -102,6 +102,9 @@ export default defineNuxtConfig({
             ssr: false,
         },
         '/orders': {
+            redirect: '/account?tab=orders',
+        },
+        '/account': {
             ssr: false,
             headers: { 'cache-control': 'no-cache' },
         },

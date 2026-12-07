@@ -57,11 +57,11 @@ async function onLogout() {
             Контакты
         </vs-sidebar-item>
         <client-only>
-            <vs-sidebar-item v-if="authStore.user" id="/orders" @click="onItemClick">
+            <vs-sidebar-item v-if="authStore.user" id="/account" @click="onItemClick">
                 <template #icon>
-                    <v-icon size="small">mdi-clipboard-list-outline</v-icon>
+                    <v-icon size="small">mdi-account-outline</v-icon>
                 </template>
-                Заказы
+                Кабинет
             </vs-sidebar-item>
         </client-only>
         <template #footer>

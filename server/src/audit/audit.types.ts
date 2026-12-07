@@ -15,6 +15,8 @@ export const AuditActions = {
 	ORDER_CREATE: 'order.create',
 	ORDER_STATUS_CHANGE: 'order.status_change',
 	AUTH_REGISTER: 'auth.register',
+	AUTH_PROFILE_UPDATE: 'auth.profile_update',
+	AUTH_PASSWORD_CHANGE: 'auth.password_change',
 	AUTH_PASSWORD_RESET_REQUEST: 'auth.password_reset_request',
 	AUTH_PASSWORD_RESET: 'auth.password_reset',
 	PRODUCT_ARTICLE_UPDATE: 'product_article.update',

@@ -206,4 +206,59 @@ describe('Auth (e2e)', () => {
 		await customer.post('/api/auth/logout').expect(201);
 		await customer.get('/api/auth/me').expect(401);
 	});
+
+	it('профиль: обновляет fio/tel и отдаёт в /me', async () => {
+		const customer = await registerAgent(app, CUSTOMER);
+		const res = await customer
+			.patch('/api/auth/profile')
+			.send({ fio: 'Новое Имя', tel: '+79991112233' })
+			.expect(200);
+
+		expect(res.body.fio).toBe('Новое Имя');
+		expect(res.body.tel).toBe('+79991112233');
+		expect(res.body.password).toBeUndefined();
+
+		const me = await customer.get('/api/auth/me').expect(200);
+		expect(me.body.fio).toBe('Новое Имя');
+		expect(me.body.tel).toBe('+79991112233');
+	});
+
+	it('профиль: без сессии — 401', async () => {
+		await request(app.getHttpServer())
+			.patch('/api/auth/profile')
+			.send({ fio: 'Гость Тестов' })
+			.expect(401);
+	});
+
+	it('смена пароля: неверный текущий — 400, верный — логин новым', async () => {
+		const customer = await registerAgent(app, CUSTOMER);
+
+		await customer
+			.post('/api/auth/change-password')
+			.send({
+				currentPassword: 'wrong',
+				password: 'new-pass-99',
+				rePassword: 'new-pass-99'
+			})
+			.expect(400);
+
+		await customer
+			.post('/api/auth/change-password')
+			.send({
+				currentPassword: CUSTOMER.password,
+				password: 'new-pass-99',
+				rePassword: 'new-pass-99'
+			})
+			.expect(201);
+
+		await request(app.getHttpServer())
+			.post('/api/auth/login')
+			.send({ mail: CUSTOMER.mail, password: CUSTOMER.password })
+			.expect(401);
+
+		await request(app.getHttpServer())
+			.post('/api/auth/login')
+			.send({ mail: CUSTOMER.mail, password: 'new-pass-99' })
+			.expect(201);
+	});
 });

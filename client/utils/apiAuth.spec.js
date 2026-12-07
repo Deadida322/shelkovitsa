@@ -17,6 +17,7 @@ describe('apiAuth', () => {
     it('isProtectedAppRoute', () => {
         expect(isProtectedAppRoute('/admin')).toBe(true);
         expect(isProtectedAppRoute('/orders')).toBe(true);
+        expect(isProtectedAppRoute('/account')).toBe(true);
         expect(isProtectedAppRoute('/catalog')).toBe(false);
     });
 

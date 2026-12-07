@@ -22,13 +22,13 @@ const router = useRouter();
 const isNavCompact = computed(() => navReady.value && bp.isNavCompact);
 const isNavWide = computed(() => !navReady.value || bp.isNavWide);
 
-/** Базовое меню на SSR/гидрации; «ЗАКАЗЫ» — только после mount */
+/** Базовое меню на SSR/гидрации; «КАБИНЕТ» — только после mount */
 const menuItems = computed(() => {
     const items = [...menu];
     if (!navReady.value || !authStore.user) return items;
     const contactsIdx = items.findIndex((item) => item.to === '/contacts');
     const insertAt = contactsIdx >= 0 ? contactsIdx : items.length;
-    items.splice(insertAt, 0, { title: 'ЗАКАЗЫ', to: '/orders' });
+    items.splice(insertAt, 0, { title: 'КАБИНЕТ', to: '/account' });
     return items;
 });
 
@@ -60,6 +60,9 @@ watch(isNavCompact, (compact) => {
 function isMenuActive(to) {
     if (to === '/catalog') {
         return route.path.startsWith('/catalog');
+    }
+    if (to === '/account') {
+        return route.path === '/account' || route.path === '/orders';
     }
     return active.value === to;
 }
