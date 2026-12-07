@@ -8,6 +8,15 @@ test('account: гость уходит на /signin (negative)', async ({ page }
     await expect(page).toHaveURL(/\/signin$/);
 });
 
+test('account: у гостя в меню нет кабинета (negative)', async ({ page }) => {
+    await installMockApi(page, { role: 'guest' });
+    await page.goto('/');
+
+    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'КАБИНЕТ' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Кабинет' })).toHaveCount(0);
+});
+
 test('account: профиль сохраняется (positive)', async ({ page }) => {
     await installMockApi(page, { role: 'user' });
     await page.goto('/account');

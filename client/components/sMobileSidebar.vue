@@ -2,6 +2,7 @@
 const open = defineModel('open', { type: Boolean, default: false });
 const authStore = useAuthStore();
 const attrs = useAttrs();
+const isLoggedIn = computed(() => Boolean(authStore.user?.mail));
 
 watch(open, (isOpen) => {
     if (import.meta.client) {
@@ -57,7 +58,7 @@ async function onLogout() {
             Контакты
         </vs-sidebar-item>
         <client-only>
-            <vs-sidebar-item v-if="authStore.user" id="/account" @click="onItemClick">
+            <vs-sidebar-item v-if="isLoggedIn" id="/account" @click="onItemClick">
                 <template #icon>
                     <v-icon size="small">mdi-account-outline</v-icon>
                 </template>
@@ -67,7 +68,7 @@ async function onLogout() {
         <template #footer>
             <div class="footer d-flex flex-column">
                 <client-only>
-                    <div v-if="authStore.user" class="d-flex">
+                    <div v-if="isLoggedIn" class="d-flex">
                         <vs-button type="flat" @click="onLogout">Выйти</vs-button>
                     </div>
                     <div v-else class="d-flex">

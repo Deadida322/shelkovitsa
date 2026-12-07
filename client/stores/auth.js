@@ -24,7 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
     };
 
     // Кука user — кэш UI на домене Nuxt; access_token — httpOnly на API-хосте.
-    // На SSR (:3000) access_token часто недоступен → /me падает; кэш user не затираем.
+    // Без валидной сессии кэш сбрасываем (иначе у гостя в меню остаётся «КАБИНЕТ»).
     const getMe = async () => {
         try {
             const opts = {};
@@ -35,11 +35,9 @@ export const useAuthStore = defineStore('auth', () => {
                 }
             }
             const res = await api('/api/auth/me', opts);
-            user.value = { ...res };
+            user.value = res?.mail ? { ...res } : null;
         } catch {
-            if (import.meta.client) {
-                user.value = null;
-            }
+            user.value = null;
         }
     };
     const clearUser = () => {
