@@ -26,6 +26,14 @@ export class User extends SoftDeleteEntity {
 	@Column()
 	password!: string;
 
+	/** Растёт при смене пароля, сбросе и выходе — старые JWT перестают подходить */
+	@Column({ type: 'int', default: 0 })
+	tokenVersion!: number;
+
+	/** Оптимистичная версия корзины: чужая вкладка получает 409 */
+	@Column({ type: 'int', default: 0 })
+	basketVersion!: number;
+
 	@Column({
 		type: 'enum',
 		enum: UserRole,

@@ -26,13 +26,14 @@ describe('Auth password reset (e2e)', () => {
 		await app.close();
 	});
 
-	it('forgot → письмо со ссылкой; reset меняет пароль', async () => {
-		await registerAgent(app, CUSTOMER);
+	it('forgot → письмо со ссылкой; reset меняет пароль и гасит старую сессию', async () => {
+		const customer = await registerAgent(app, CUSTOMER);
 
-		await request(app.getHttpServer())
+		const forgot = await request(app.getHttpServer())
 			.post('/api/auth/forgot')
 			.send({ mail: CUSTOMER.mail })
 			.expect(201);
+		expect(forgot.body).toEqual({ ok: true });
 
 		const resetMail = mail
 			.getSentMails()
@@ -49,7 +50,7 @@ describe('Auth password reset (e2e)', () => {
 		});
 		expect(stored).toBeTruthy();
 
-		await request(app.getHttpServer())
+		const reset = await request(app.getHttpServer())
 			.post('/api/auth/reset')
 			.send({
 				token,
@@ -57,6 +58,8 @@ describe('Auth password reset (e2e)', () => {
 				rePassword: 'new-secret-9'
 			})
 			.expect(201);
+		expect(reset.body).toEqual({ ok: true });
+		await customer.get('/api/auth/me').expect(401);
 
 		const user = await app
 			.get(DataSource)

@@ -12,14 +12,31 @@ const props = defineProps({
         type: Number,
         default: 1000,
     },
+    // В корзине на количестве 1 минус становится удалением строки
+    removable: {
+        type: Boolean,
+        default: false,
+    },
 });
 
-const emit = defineEmits(['update:model-value']);
+const emit = defineEmits(['update:model-value', 'remove']);
 
 const count = computed({
     get: () => props.modelValue,
     set: (val) => emit('update:model-value', val > props.max ? props.max : val),
 });
+
+const isRemove = computed(() => props.removable && props.modelValue <= 1);
+
+function decrease() {
+    if (isRemove.value) {
+        emit('remove');
+        return;
+    }
+    if (props.modelValue > 1) {
+        count.value = props.modelValue - 1;
+    }
+}
 </script>
 
 <template>
@@ -31,10 +48,15 @@ const count = computed({
             <vs-button
                 size="small"
                 class="s-count-input__less"
-                :disabled="count <= 1"
-                @click="count ? (count -= 1) : void 0"
+                :disabled="!isRemove && count <= 1"
+                :aria-label="isRemove ? 'Удалить товар' : 'Уменьшить количество'"
+                @click="decrease"
             >
-                -
+                <i
+                    v-if="isRemove"
+                    class="mdi-delete-outline mdi v-icon notranslate s-count-input__remove"
+                />
+                <template v-else>-</template>
             </vs-button>
             <vs-input
                 v-model="count"
@@ -46,6 +68,8 @@ const count = computed({
             <vs-button
                 size="small"
                 class="s-count-input__more"
+                :disabled="count >= max"
+                aria-label="Увеличить количество"
                 @click="count < max ? (count += 1) : void 0"
             >
                 +
@@ -69,6 +93,22 @@ const count = computed({
         padding-right: 10px;
     }
 
+    // Один и тот же квадрат у «−», «+» и удаления, иначе круг скачет при смене знака
+    :deep(.s-count-input__less.vs-button__size--small),
+    :deep(.s-count-input__more.vs-button__size--small) {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+    }
+
+    :deep(.s-count-input__less.vs-button__size--small .vs-button__content),
+    :deep(.s-count-input__more.vs-button__size--small .vs-button__content) {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        line-height: 1;
+    }
+
     &__less {
         position: absolute;
         top: 8px;
@@ -81,6 +121,20 @@ const count = computed({
         top: 8px;
         right: 0;
         transform: translateX(35%);
+    }
+
+    &__remove {
+        width: 20px;
+        height: 20px;
+        min-width: 20px;
+        font-size: 20px;
+
+        &::before {
+            font-size: 20px;
+            line-height: 20px;
+            width: 20px;
+            height: 20px;
+        }
     }
 }
 

@@ -22,12 +22,10 @@ const router = useRouter();
 const isNavCompact = computed(() => navReady.value && bp.isNavCompact);
 const isNavWide = computed(() => !navReady.value || bp.isNavWide);
 
-const isLoggedIn = computed(() => Boolean(authStore.user?.mail));
-
 /** Базовое меню на SSR/гидрации; «КАБИНЕТ» — только после проверки сессии */
 const menuItems = computed(() => {
     const items = [...menu];
-    if (!navReady.value || !isLoggedIn.value) return items;
+    if (!navReady.value || !authStore.isLoggedIn) return items;
     const contactsIdx = items.findIndex((item) => item.to === '/contacts');
     const insertAt = contactsIdx >= 0 ? contactsIdx : items.length;
     items.splice(insertAt, 0, { title: 'КАБИНЕТ', to: '/account' });
@@ -89,7 +87,7 @@ function isMenuActive(to) {
         </vs-navbar-item>
         <template #right>
             <client-only>
-                <template v-if="isLoggedIn">
+                <template v-if="authStore.isLoggedIn">
                     <NuxtLink v-if="authStore.user?.isAdmin" to="/admin" class="mr-2">
                         <v-btn
                             variant="tonal"

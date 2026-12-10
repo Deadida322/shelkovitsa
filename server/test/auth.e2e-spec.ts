@@ -201,10 +201,41 @@ describe('Auth (e2e)', () => {
 		await customer.get('/api/auth/me').expect(401);
 	});
 
-	it('logout сбрасывает куку', async () => {
+	it('logout сбрасывает куку и отдаёт ok', async () => {
 		const customer = await registerAgent(app, CUSTOMER);
-		await customer.post('/api/auth/logout').expect(201);
+		const res = await customer.post('/api/auth/logout').expect(201);
+		expect(res.body).toEqual({ ok: true });
 		await customer.get('/api/auth/me').expect(401);
+	});
+
+	it('смена пароля отзывает старый токен и ставит новый', async () => {
+		await registerAgent(app, CUSTOMER);
+		const login = await request(app.getHttpServer())
+			.post('/api/auth/login')
+			.send({ mail: CUSTOMER.mail, password: CUSTOMER.password })
+			.expect(201);
+		const oldCookie = login.headers['set-cookie'];
+
+		const changed = await request(app.getHttpServer())
+			.post('/api/auth/change-password')
+			.set('Cookie', oldCookie)
+			.send({
+				currentPassword: CUSTOMER.password,
+				password: 'new-pass-99',
+				rePassword: 'new-pass-99'
+			})
+			.expect(201);
+		expect(changed.body).toEqual({ ok: true });
+		expect(changed.body.isAdmin).toBeUndefined();
+
+		await request(app.getHttpServer())
+			.get('/api/auth/me')
+			.set('Cookie', oldCookie)
+			.expect(401);
+		await request(app.getHttpServer())
+			.get('/api/auth/me')
+			.set('Cookie', changed.headers['set-cookie'])
+			.expect(200);
 	});
 
 	it('профиль: обновляет fio/tel и отдаёт в /me', async () => {

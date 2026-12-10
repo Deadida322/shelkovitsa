@@ -1,6 +1,7 @@
 import { ref, useAuthStore, useCookie } from '#imports';
 
 import { defineStore } from 'pinia';
+import { combineWithLatest, insertCartItem } from '~/utils/cartItems';
 
 export const useCartStore = defineStore('cart', () => {
     // cart_v2: цены в копейках; старая cookie `cart` с рублями сбрасываем
@@ -10,7 +11,87 @@ export const useCartStore = defineStore('cart', () => {
     const legacyCartCookie = useCookie('cart');
 
     const cart = ref([]);
+    const basketVersion = ref(0);
     const isDisabled = ref(false);
+
+    const applyBasket = (payload) => {
+        cart.value = Array.isArray(payload?.items) ? payload.items : [];
+        basketVersion.value = Number(payload?.version) || 0;
+    };
+
+    const requestBasket = async (items, version) => {
+        const { $api } = useNuxtApp();
+        try {
+            const saved = await $api('/api/user/basket', {
+                method: 'PUT',
+                body: { items, version },
+            });
+            return {
+                ok: true,
+                items: Array.isArray(saved?.items) ? saved.items : [],
+                version: Number(saved?.version) || 0,
+            };
+        } catch (error) {
+            const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+            const data = error?.data?.error ?? error?.response?._data?.error;
+            if (status === 409 && Array.isArray(data?.items)) {
+                return { ok: false, items: data.items, version: Number(data.version) || 0 };
+            }
+            throw error;
+        }
+    };
+
+    const putBasket = async (items) => {
+        const result = await requestBasket(items, basketVersion.value);
+        applyBasket(result);
+        return result.ok;
+    };
+
+    // Добавления одного таба идут по очереди. 409 не отменяет клик:
+    // берём корзину сервера и кладём на неё этот товар.
+    const pendingAdditions = [];
+    let drainingAdditions = false;
+
+    const syncAddition = async (item) => {
+        const auth = useAuthStore();
+        if (!auth.isLoggedIn) {
+            cartCookie.value = cart.value;
+            return;
+        }
+
+        let payload = cart.value.map((entry) => ({ ...entry }));
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const result = await requestBasket(payload, basketVersion.value);
+            if (result.ok) {
+                basketVersion.value = result.version;
+                if (!pendingAdditions.length) {
+                    cart.value = result.items;
+                }
+                return;
+            }
+            payload = combineWithLatest(result.items, item);
+            cart.value = combineWithLatest(result.items, item, pendingAdditions);
+            basketVersion.value = result.version;
+        }
+    };
+
+    const drainAdditions = async () => {
+        if (drainingAdditions) return;
+        drainingAdditions = true;
+        try {
+            while (pendingAdditions.length) {
+                const item = pendingAdditions.shift();
+                await syncAddition(item);
+            }
+        } catch (error) {
+            console.error('Failed to sync cart with backend:', error);
+        } finally {
+            drainingAdditions = false;
+            if (pendingAdditions.length) {
+                void drainAdditions();
+            }
+        }
+    };
 
     const clearLegacyCartCookie = () => {
         if (legacyCartCookie.value == null) {
@@ -27,14 +108,14 @@ export const useCartStore = defineStore('cart', () => {
     const initializeCart = async () => {
         clearLegacyCartCookie();
         const auth = useAuthStore();
-        if (auth.user) {
+        if (auth.isLoggedIn) {
             try {
                 const { $api } = useNuxtApp();
-                const backendCart = await $api('/api/user/basket');
-                cart.value = Array.isArray(backendCart) ? backendCart : [];
+                applyBasket(await $api('/api/user/basket'));
             } catch (error) {
                 console.error('Failed to fetch cart from backend:', error);
                 cart.value = [];
+                basketVersion.value = 0;
             }
         } else {
             cart.value = Array.isArray(cartCookie.value) ? cartCookie.value : [];
@@ -43,31 +124,21 @@ export const useCartStore = defineStore('cart', () => {
 
     const syncCart = async () => {
         const auth = useAuthStore();
-        if (auth.user) {
+        if (auth.isLoggedIn) {
             try {
-                const { $api } = useNuxtApp();
-                await $api('/api/user/basket', {
-                    method: 'PUT',
-                    body: cart.value,
-                });
+                await putBasket(cart.value);
             } catch (error) {
                 console.error('Failed to sync cart with backend:', error);
             }
         } else {
-            cartCookie.value = cart.value;
+            cartCookie.value = cart.value.map((entry) => ({ ...entry }));
         }
     };
 
     const updateCart = (item) => {
-        const idx = cart.value.findIndex((cartItem) => cartItem.productId === item.productId);
-
-        if (idx !== -1) {
-            cart.value.splice(idx, 1, { ...item, amount: cart.value[idx].amount + item.amount });
-        } else {
-            cart.value.push(item);
-        }
-
-        syncCart();
+        cart.value = insertCartItem(cart.value, item);
+        pendingAdditions.push(item);
+        void drainAdditions();
     };
 
     const removeItem = (idx) => {
@@ -84,11 +155,11 @@ export const useCartStore = defineStore('cart', () => {
 
     const mergeCartWithBackend = async () => {
         const auth = useAuthStore();
-        if (auth.user && cartCookie.value?.length > 0) {
+        if (auth.isLoggedIn && cartCookie.value?.length > 0) {
             try {
                 const { $api } = useNuxtApp();
-                const backendCart = await $api('/api/user/basket');
-                const mergedCart = [...(Array.isArray(backendCart) ? backendCart : [])];
+                applyBasket(await $api('/api/user/basket'));
+                const mergedCart = [...cart.value];
 
                 cartCookie.value.forEach((cookieItem) => {
                     const existsInBackend = mergedCart.some(
@@ -100,12 +171,19 @@ export const useCartStore = defineStore('cart', () => {
                 });
 
                 cart.value = mergedCart;
-                await $api('/api/user/basket', {
-                    method: 'PUT',
-                    body: mergedCart,
-                });
-
-                cartCookie.value = [];
+                let saved = await putBasket(mergedCart);
+                if (!saved) {
+                    const again = [...cart.value];
+                    cartCookie.value.forEach((cookieItem) => {
+                        const exists = again.some(
+                            (item) => item.productId === cookieItem.productId,
+                        );
+                        if (!exists) again.push(cookieItem);
+                    });
+                    cart.value = again;
+                    saved = await putBasket(again);
+                }
+                if (saved) cartCookie.value = [];
             } catch (error) {
                 console.error('Failed to merge cart with backend:', error);
             }
@@ -118,6 +196,7 @@ export const useCartStore = defineStore('cart', () => {
         updateCart,
         clearCart,
         removeItem,
+        syncCart,
         mergeCartWithBackend,
         isDisabled,
     };

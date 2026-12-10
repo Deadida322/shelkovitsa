@@ -137,7 +137,15 @@ export class OrderService {
 
 			// Корзина авторизованного покупателя — на бэке; чистим в той же транзакции
 			if (userId) {
-				await manager.update(User, { id: userId }, { basket: [] });
+				await manager
+					.createQueryBuilder()
+					.update(User)
+					.set({
+						basket: [],
+						basketVersion: () => '"basketVersion" + 1'
+					})
+					.where('id = :id', { id: userId })
+					.execute();
 			}
 
 			return order.id;

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { IsNull, MoreThan, Repository } from 'typeorm';
+import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
 import { AuditService } from 'src/audit/audit.service';
 import { AuditActions } from 'src/audit/audit.types';
 import { PasswordResetToken } from 'src/db/entities/PasswordResetToken';
@@ -29,6 +29,7 @@ export class AuthService {
 		private readonly resetTokenRepository: Repository<PasswordResetToken>,
 		@InjectRepository(User)
 		private readonly usersRepository: Repository<User>,
+		private readonly dataSource: DataSource,
 		private readonly audit: AuditService
 	) {}
 
@@ -41,6 +42,7 @@ export class AuthService {
 			throw new UnauthorizedException('Неправильный логин или пароль');
 		}
 
+		await this.attachGuestOrders(user);
 		const { access_token } = await this.generateAccess(user);
 		return {
 			user,
@@ -49,11 +51,12 @@ export class AuthService {
 	}
 
 	async generateAccess(user: User): Promise<{ access_token: string }> {
-		const payload: UserInRequest = {
+		const payload: UserInRequest & { tokenVersion: number } = {
 			id: user.id,
 			mail: user.mail,
 			fio: user.fio,
-			tel: user.tel ?? null
+			tel: user.tel ?? null,
+			tokenVersion: user.tokenVersion ?? 0
 		};
 		return {
 			access_token: await this.jwtService.signAsync(payload)
@@ -119,7 +122,7 @@ export class AuthService {
 		return user;
 	}
 
-	async changePassword(userId: number, dto: ChangePasswordDto): Promise<void> {
+	async changePassword(userId: number, dto: ChangePasswordDto): Promise<User> {
 		if (dto.password !== dto.rePassword) {
 			throw new BadRequestException('Пароли не совпадают');
 		}
@@ -138,6 +141,7 @@ export class AuthService {
 		}
 
 		user.password = await hashPassword(dto.password);
+		user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 		await this.usersRepository.save(user);
 
 		this.audit.record({
@@ -145,6 +149,34 @@ export class AuthService {
 			action: AuditActions.AUTH_PASSWORD_CHANGE,
 			entity: 'user',
 			entityId: user.id
+		});
+		return user;
+	}
+
+	async revokeTokens(userId: number): Promise<void> {
+		await this.usersRepository.increment({ id: userId }, 'tokenVersion', 1);
+	}
+
+	/** Гостевые заказы с той же почтой появляются в кабинете после входа или регистрации. */
+	async attachGuestOrders(user: Pick<User, 'id' | 'mail'>): Promise<void> {
+		const result = await this.dataSource.query(
+			`UPDATE "order" SET "userId" = $1
+			 WHERE "userId" IS NULL AND lower(mail) = lower($2)
+			 RETURNING id`,
+			[user.id, user.mail]
+		);
+		const rows: Array<{ id: number }> = Array.isArray(result)
+			? result
+			: (result?.rows ?? []);
+		if (!rows.length) {
+			return;
+		}
+		this.audit.record({
+			actor: { id: user.id, mail: user.mail },
+			action: AuditActions.ORDER_ATTACH_USER,
+			entity: 'user',
+			entityId: user.id,
+			meta: { orderIds: rows.map((row) => row.id) }
 		});
 	}
 
@@ -170,6 +202,7 @@ export class AuthService {
 		}
 
 		record.user.password = await hashPassword(dto.password);
+		record.user.tokenVersion = (record.user.tokenVersion ?? 0) + 1;
 		await this.usersRepository.save(record.user);
 
 		record.usedAt = new Date();

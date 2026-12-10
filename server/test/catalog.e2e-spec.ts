@@ -782,28 +782,44 @@ describe('Catalog (e2e)', () => {
 		});
 	});
 
-	it('корзина: сохранение, чтение, валидация', async () => {
+	it('корзина: версия, конфликт и валидация', async () => {
 		const customer = await registerAgent(app, CUSTOMER);
-		expect((await customer.get('/api/user/basket').expect(200)).body).toEqual([]);
+		expect((await customer.get('/api/user/basket').expect(200)).body).toEqual({
+			items: [],
+			version: 0
+		});
 
-		const basket = [
-			{ productId: 1, amount: 2, id: '7', name: 'Трусы', price: 99000 }
-		];
-		await customer.put('/api/user/basket').send(basket).expect(200);
-		const saved = (await customer.get('/api/user/basket').expect(200)).body;
-		expect(saved).toEqual([
-			{ productId: 1, amount: 2, id: 7, name: 'Трусы', price: 99000 }
-		]);
-		expect(typeof saved[0].price).toBe('number');
+		const items = [{ productId: 1, amount: 2, id: '7', name: 'Трусы', price: 99000 }];
+		const saved = await customer
+			.put('/api/user/basket')
+			.send({ items, version: 0 })
+			.expect(200);
+		expect(saved.body).toEqual({
+			items: [{ productId: 1, amount: 2, id: 7, name: 'Трусы', price: 99000 }],
+			version: 1
+		});
+
+		const conflict = await customer
+			.put('/api/user/basket')
+			.send({
+				items: [{ productId: 1, amount: 1, price: 100 }],
+				version: 0
+			})
+			.expect(409);
+		expect(conflict.body.error.version).toBe(1);
+		expect(conflict.body.error.items).toEqual(saved.body.items);
 
 		await customer
 			.put('/api/user/basket')
-			.send([{ productId: 'x', amount: -1 }])
-			.expect(400);
+			.send({ items: [{ productId: 'x', amount: -1 }], version: 1 })
+			.expect(422);
 		await customer
 			.put('/api/user/basket')
-			.send(Array.from({ length: 101 }, () => ({ productId: 1, amount: 1 })))
-			.expect(400);
+			.send({
+				items: Array.from({ length: 101 }, () => ({ productId: 1, amount: 1 })),
+				version: 1
+			})
+			.expect(422);
 		await request(app.getHttpServer()).get('/api/user/basket').expect(401);
 	});
 

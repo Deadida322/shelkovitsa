@@ -61,7 +61,6 @@ const cookieOptions: ICookieOptions = {
 };
 
 @ApiTags('Auth')
-@SerializeOptions({ type: UserDto })
 @Controller('auth')
 export class AuthController {
 	constructor(
@@ -73,6 +72,7 @@ export class AuthController {
 
 	@Post('register')
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: UserDto })
 	@ApiOperation({ summary: 'Регистрация нового пользователя' })
 	@ApiResponse({
 		status: 201,
@@ -107,6 +107,7 @@ export class AuthController {
 			password: await hashPassword(registerDto.password)
 		});
 
+		await this.authService.attachGuestOrders(newUser);
 		const { access_token } = await this.authService.generateAccess(newUser);
 
 		response.cookie('access_token', access_token, cookieOptions);
@@ -124,6 +125,7 @@ export class AuthController {
 
 	@Post('login')
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: UserDto })
 	@ApiOperation({ summary: 'Вход в систему' })
 	@ApiResponse({ status: 200, description: 'Успешный вход', type: UserDto })
 	@ApiResponse({ status: 401, description: 'Неверные учетные данные' })
@@ -139,6 +141,7 @@ export class AuthController {
 
 	@Get('me')
 	@Auth()
+	@SerializeOptions({ type: UserDto })
 	@ApiOperation({ summary: 'Получить информацию о текущем пользователе' })
 	@ApiCookieAuth('access_token')
 	@ApiResponse({ status: 200, description: 'Информация о пользователе', type: UserDto })
@@ -149,6 +152,7 @@ export class AuthController {
 	@Patch('profile')
 	@Auth()
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: UserDto })
 	@ApiOperation({ summary: 'Обновить ФИО и телефон текущего пользователя' })
 	@ApiCookieAuth('access_token')
 	@ApiBody({ type: UpdateProfileDto })
@@ -176,21 +180,35 @@ export class AuthController {
 		status: 400,
 		description: 'Неверный текущий пароль или пароли не совпадают'
 	})
-	async changePassword(@Req() request: Request, @Body() dto: ChangePasswordDto) {
-		await this.authService.changePassword(request.user.id, dto);
+	async changePassword(
+		@Req() request: Request,
+		@Body() dto: ChangePasswordDto,
+		@Res({ passthrough: true }) response: Response
+	) {
+		const user = await this.authService.changePassword(request.user.id, dto);
+		const { access_token } = await this.authService.generateAccess(user);
+		response.cookie('access_token', access_token, cookieOptions);
 		return { ok: true };
 	}
 
 	@Post('logout')
+	@SerializeOptions({ type: OkDto })
 	@ApiOperation({ summary: 'Выход из системы' })
-	@ApiResponse({ status: 201, description: 'Кука авторизации сброшена' })
-	logout(@Res({ passthrough: true }) response: Response) {
+	@ApiResponse({ status: 201, description: 'Кука авторизации сброшена', type: OkDto })
+	async logout(
+		@Req() request: Request,
+		@Res({ passthrough: true }) response: Response
+	) {
+		if (request.user?.id) {
+			await this.authService.revokeTokens(request.user.id);
+		}
 		response.clearCookie('access_token', cookieOptions);
-		return '';
+		return { ok: true };
 	}
 
 	@Post('forgot')
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: OkDto })
 	@ApiOperation({ summary: 'Запросить письмо для сброса пароля' })
 	@ApiResponse({
 		status: 201,
@@ -204,6 +222,7 @@ export class AuthController {
 
 	@Post('reset')
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: OkDto })
 	@ApiOperation({ summary: 'Установить новый пароль по токену из письма' })
 	@ApiResponse({ status: 201, description: 'Пароль обновлён' })
 	@ApiResponse({

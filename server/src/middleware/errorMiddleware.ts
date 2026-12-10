@@ -24,12 +24,21 @@ export class HttpExceptionFilter implements ExceptionFilter {
 		const stack = exception instanceof Error ? exception.stack : undefined;
 
 		let message: unknown = 'Внутренняя ошибка сервера';
+		const extras: Record<string, unknown> = {};
 		if (isHttp) {
 			const body = exception.getResponse();
-			message =
-				(typeof body === 'object' &&
-					(body as Record<string, unknown>)?.message) ||
-				exception.message;
+			if (typeof body === 'object' && body) {
+				const record = body as Record<string, unknown>;
+				message = record.message || exception.message;
+				if (Array.isArray(record.items)) {
+					extras.items = record.items;
+				}
+				if (typeof record.version === 'number') {
+					extras.version = record.version;
+				}
+			} else {
+				message = exception.message;
+			}
 		}
 
 		const requestId = request.requestId;
@@ -38,7 +47,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
 				`${request.method} ${request.url} rid=${requestId ?? '-'}`,
 				stack ?? String(exception)
 			);
-		} else if (status >= HttpStatus.BAD_REQUEST && status !== HttpStatus.UNAUTHORIZED) {
+		} else if (
+			status >= HttpStatus.BAD_REQUEST &&
+			status !== HttpStatus.UNAUTHORIZED
+		) {
 			this.logger.warn(
 				`${request.method} ${request.url} ${status} rid=${requestId ?? '-'}`
 			);
@@ -54,7 +66,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 		};
 
 		response.status(status).json({
-			error: payload
+			error: { ...payload, ...extras }
 		});
 	}
 }
