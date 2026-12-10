@@ -162,7 +162,9 @@ export async function installMockApi(page: Page, options: MockOptions = {}) {
             return json(route, { data: filtered, count: filtered.length });
         }
         if (path === '/api/user/basket') {
-            return method === 'PUT' ? json(route, { ok: true }) : json(route, []);
+            return method === 'PUT'
+                ? json(route, { items: [], version: 1 })
+                : json(route, { items: [], version: 0 });
         }
         if (path === '/api/product-category') {
             return json(route, [

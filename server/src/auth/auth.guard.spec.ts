@@ -110,6 +110,18 @@ describe('AuthGuard', () => {
 		});
 	});
 
+	it('токен со старой tokenVersion — не сессия', async () => {
+		jwt.verifyAsync.mockResolvedValue({
+			id: 2,
+			mail: customer.mail,
+			tokenVersion: 0
+		});
+		users.findActiveByMailAndId.mockResolvedValue({ ...customer, tokenVersion: 1 });
+		await expect(run('private', 'valid-token')).rejects.toThrow(
+			UnauthorizedException
+		);
+	});
+
 	it('админский маршрут без куки — 401, а не 403', async () => {
 		await expect(run('admin')).rejects.toThrow(UnauthorizedException);
 	});

@@ -20,7 +20,11 @@ const testEnv: Record<string, string> = {
 	ADMIN_TG_ID: '',
 	MAIL_FROM: 'noreply@test.local',
 	MAIL_ORDER_TO: 'orders@test.local',
-	MAIL_APP_URL: 'http://localhost:3000'
+	MAIL_APP_URL: 'http://localhost:3000',
+	// Пустая строка не даёт dotenv из .env подставить живой SMTP: e2e читает mock-письма.
+	SMTP_HOST: '',
+	SMTP_USER: '',
+	SMTP_PASS: ''
 };
 
 Object.assign(process.env, testEnv);

@@ -13,6 +13,7 @@ export type AuditRecordInput = {
 
 export const AuditActions = {
 	ORDER_CREATE: 'order.create',
+	ORDER_ATTACH_USER: 'order.attach_user',
 	ORDER_STATUS_CHANGE: 'order.status_change',
 	AUTH_REGISTER: 'auth.register',
 	AUTH_PROFILE_UPDATE: 'auth.profile_update',

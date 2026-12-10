@@ -3,28 +3,36 @@ import { defineStore } from 'pinia';
 
 export const useAuthStore = defineStore('auth', () => {
     const user = useCookie('user');
-    const config = useRuntimeConfig();
-    // cart не трогаем в setup: api-плагин создаёт auth до provide $api,
-    // а cart при init ходил бы в useNuxtApp().$api
-    const api = $fetch.create({
-        baseURL: config.public.apiBase,
-        credentials: 'include',
-    });
+    // unknown — /me ещё не ответил; guest / user — ответ уже есть
+    const status = ref('unknown');
+    const isLoggedIn = computed(() => status.value === 'user' && Boolean(user.value?.mail));
+
+    // $api есть после плагина. Стор не ходит в сеть в setup, поэтому цикла с cart нет.
+    function api() {
+        return useNuxtApp().$api;
+    }
+
+    function applyUser(res) {
+        if (res?.mail) {
+            user.value = { ...res };
+            status.value = 'user';
+            return;
+        }
+        user.value = null;
+        status.value = 'guest';
+    }
 
     const login = async (body) => {
-        await api('/api/auth/login', { method: 'POST', body }).then((res) => {
-            user.value = { ...res };
-            if (res.isAdmin) {
-                navigateTo({ path: '/admin' });
-            } else {
-                navigateTo({ path: '/account' });
-                useCartStore().mergeCartWithBackend();
-            }
-        });
+        const res = await api()('/api/auth/login', { method: 'POST', body });
+        applyUser(res);
+        if (res.isAdmin) {
+            navigateTo({ path: '/admin' });
+        } else {
+            navigateTo({ path: '/account' });
+            useCartStore().mergeCartWithBackend();
+        }
     };
 
-    // Кука user — кэш UI на домене Nuxt; access_token — httpOnly на API-хосте.
-    // Без валидной сессии кэш сбрасываем (иначе у гостя в меню остаётся «КАБИНЕТ»).
     const getMe = async () => {
         try {
             const opts = {};
@@ -34,26 +42,29 @@ export const useAuthStore = defineStore('auth', () => {
                     opts.headers = { cookie };
                 }
             }
-            const res = await api('/api/auth/me', opts);
-            user.value = res?.mail ? { ...res } : null;
+            applyUser(await api()('/api/auth/me', opts));
         } catch {
             user.value = null;
+            status.value = 'guest';
         }
     };
+
     const clearUser = () => {
         user.value = null;
+        status.value = 'guest';
     };
 
-    // access_token — httpOnly-кука, удалить её может только сервер
     const logout = async () => {
-        await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-        user.value = null;
+        await api()('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        clearUser();
         useCartStore().initializeCart();
         await navigateTo('/');
     };
 
     return {
         user,
+        status,
+        isLoggedIn,
         login,
         getMe,
         clearUser,

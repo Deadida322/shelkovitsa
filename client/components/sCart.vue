@@ -1,5 +1,7 @@
 <script setup>
 import { useCartStore, useFiltersStore, useMappingStore } from '#imports';
+import { watch } from 'vue';
+import { cartLineMax } from '~/utils/cartItems';
 import { formatRub } from '~/utils/money';
 
 const cartStore = useCartStore();
@@ -8,13 +10,51 @@ const mapps = useMappingStore();
 const opened = ref(false);
 const config = useRuntimeConfig();
 const base = config.public.apiBase;
+const { $api } = useNuxtApp();
 const toggle = () => (opened.value = !opened.value);
 
-function onDelete(index) {
-    if (cartStore.cart[index].amount === 0) {
-        cartStore.cart.splice(index, 1);
-    }
+function onAmountChange(index, amount) {
+    const item = cartStore.cart[index];
+    if (!item || item.amount === amount) return;
+    item.amount = amount;
+    cartStore.syncCart();
 }
+
+function onRemove(index) {
+    cartStore.removeItem(index);
+}
+
+async function refreshStock() {
+    let changed = false;
+    await Promise.all(
+        cartStore.cart.map(async (item) => {
+            const productArticleId = Number(item.id);
+            if (!productArticleId || !item.productColorId || !item.productSizeId) return;
+            try {
+                const product = await $api('/api/product', {
+                    query: {
+                        productArticleId,
+                        productColorId: item.productColorId,
+                        productSizeId: item.productSizeId,
+                    },
+                });
+                if (typeof product?.amount !== 'number') return;
+                item.maxAmount = product.amount;
+                if (product.amount >= 1 && item.amount > product.amount) {
+                    item.amount = product.amount;
+                    changed = true;
+                }
+            } catch {
+                // Остаток не обновился — плюс не поднимется выше уже выбранного
+            }
+        }),
+    );
+    if (changed) cartStore.syncCart();
+}
+
+watch(opened, (isOpened) => {
+    if (isOpened) refreshStock();
+});
 
 function handleImageError(event) {
     console.error('Ошибка загрузки изображения в корзине:', event.target.src);
@@ -59,7 +99,7 @@ function clearCart() {
             <template v-if="cartStore.cart.length">
                 <div
                     v-for="(item, index) in cartStore.cart"
-                    :key="item.count"
+                    :key="item.productId || index"
                     class="s-cart__item cart-item"
                 >
                     <v-img
@@ -89,9 +129,11 @@ function clearCart() {
                     <div class="cart-item__actions text-center">
                         <div class="cart-item__count align-center">
                             <s-count-input
-                                v-model="item.amount"
-                                :max="item.maxAmount"
-                                @update:model-value="onDelete(index)"
+                                :model-value="item.amount"
+                                removable
+                                :max="cartLineMax(item)"
+                                @update:model-value="onAmountChange(index, $event)"
+                                @remove="onRemove(index)"
                             />
                         </div>
                         <div class="cart-item__price mt-2">

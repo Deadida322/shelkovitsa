@@ -35,6 +35,61 @@ describe('Order (e2e)', () => {
 		await app.close();
 	});
 
+	it('заказ гостя с той же почтой появляется в кабинете после регистрации', async () => {
+		const catalog = await seedCatalog(app, { amount: 5, price: 150000 });
+		await request(app.getHttpServer())
+			.post('/api/order')
+			.send(orderPayload(catalog, [{ productId: catalog.product.id, amount: 1 }]))
+			.expect(201);
+
+		const owner = await registerAgent(app, {
+			mail: 'ivan@example.com',
+			fio: 'Иван Иванов',
+			password: CUSTOMER.password
+		});
+		const mine = await owner
+			.get('/api/order')
+			.query({ page: 0, itemsPerPage: 10, scope: 'active' })
+			.expect(200);
+		expect(mine.body.count).toBe(1);
+
+		const other = await registerAgent(app, {
+			mail: 'other@example.com',
+			fio: 'Другой Покупатель',
+			password: CUSTOMER.password
+		});
+		const theirs = await other
+			.get('/api/order')
+			.query({ page: 0, itemsPerPage: 10, scope: 'active' })
+			.expect(200);
+		expect(theirs.body.count).toBe(0);
+	});
+
+	it('вход привязывает гостевой заказ с той же почтой', async () => {
+		const catalog = await seedCatalog(app, { amount: 5, price: 150000 });
+		const customer = await registerAgent(app, CUSTOMER);
+		await customer.post('/api/auth/logout').expect(201);
+
+		await request(app.getHttpServer())
+			.post('/api/order')
+			.send({
+				...orderPayload(catalog, [{ productId: catalog.product.id, amount: 1 }]),
+				mail: CUSTOMER.mail
+			})
+			.expect(201);
+
+		await customer
+			.post('/api/auth/login')
+			.send({ mail: CUSTOMER.mail, password: CUSTOMER.password })
+			.expect(201);
+
+		const mine = await customer
+			.get('/api/order')
+			.query({ page: 0, itemsPerPage: 10, scope: 'active' })
+			.expect(200);
+		expect(mine.body.count).toBe(1);
+	});
+
 	it('гость создаёт заказ, цена считается на сервере', async () => {
 		const catalog = await seedCatalog(app, { amount: 5, price: 150000 });
 
@@ -193,6 +248,9 @@ describe('Order (e2e)', () => {
 		expect(Array.isArray(order.orderProducts)).toBe(true);
 		expect(order.orderProducts.length).toBeGreaterThan(0);
 		expect(order.orderProducts[0].product?.productArticle?.name).toBeTruthy();
+
+		const basket = await customer.get('/api/user/basket').expect(200);
+		expect(basket.body).toEqual({ items: [], version: 1 });
 	});
 
 	it('клиентский список фильтрует по scope=active|completed и пагинирует', async () => {

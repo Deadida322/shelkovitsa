@@ -57,9 +57,11 @@ export class AuthGuard implements CanActivate {
 			return undefined;
 		}
 
-		let payload: UserInRequest;
+		let payload: UserInRequest & { tokenVersion?: number };
 		try {
-			payload = await this.jwtService.verifyAsync<UserInRequest>(token);
+			payload = await this.jwtService.verifyAsync<
+				UserInRequest & { tokenVersion?: number }
+			>(token);
 		} catch {
 			return undefined;
 		}
@@ -69,6 +71,10 @@ export class AuthGuard implements CanActivate {
 			payload.id
 		);
 		if (!existUser) {
+			return undefined;
+		}
+		// Токены, выданные до смены пароля или выхода, больше не сессия
+		if ((payload.tokenVersion ?? 0) !== (existUser.tokenVersion ?? 0)) {
 			return undefined;
 		}
 
