@@ -17,9 +17,32 @@ test('account: у гостя в меню нет кабинета (negative)', as
     await expect(page.getByRole('button', { name: 'Кабинет' })).toHaveCount(0);
 });
 
+test('account: по умолчанию открыты заказы, вкладка первая (positive)', async ({ page }) => {
+    await installMockApi(page, {
+        role: 'user',
+        orders: [
+            {
+                id: 501,
+                fio: 'Тест',
+                tel: '+79991234567',
+                mail: 'user@shelkovitsa.local',
+                price: 199000,
+                status: 'create',
+            },
+        ],
+    });
+    await page.goto('/account');
+
+    const tabs = page.getByRole('tab');
+    await expect(tabs.nth(0)).toHaveText('Заказы');
+    await expect(tabs.nth(1)).toHaveText('Профиль');
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('№ 501')).toBeVisible();
+});
+
 test('account: профиль сохраняется (positive)', async ({ page }) => {
     await installMockApi(page, { role: 'user' });
-    await page.goto('/account');
+    await page.goto('/account?tab=profile');
 
     await expect(page.getByText('Личный кабинет')).toBeVisible();
     await expect(page.getByText('user@shelkovitsa.local')).toBeVisible();
@@ -36,7 +59,7 @@ test('account: профиль сохраняется (positive)', async ({ page 
 
 test('account: неверный текущий пароль не проходит (negative)', async ({ page }) => {
     await installMockApi(page, { role: 'user' });
-    await page.goto('/account');
+    await page.goto('/account?tab=profile');
 
     await page.getByRole('textbox', { name: 'Текущий пароль' }).fill('wrong-pass');
     await page.getByRole('textbox', { name: 'Новый пароль', exact: true }).fill('new-pass-12');
@@ -44,6 +67,20 @@ test('account: неверный текущий пароль не проходи�
     await page.getByRole('button', { name: 'Сменить пароль' }).click();
 
     await expect(page.getByText('Неверный текущий пароль')).toBeVisible();
+});
+
+test('account: после смены пароля форма чистая (positive)', async ({ page }) => {
+    await installMockApi(page, { role: 'user' });
+    await page.goto('/account?tab=profile');
+
+    await page.getByRole('textbox', { name: 'Текущий пароль' }).fill('user-pass');
+    await page.getByRole('textbox', { name: 'Новый пароль', exact: true }).fill('new-pass-12');
+    await page.getByRole('textbox', { name: 'Повторите новый пароль' }).fill('new-pass-12');
+    await page.getByRole('button', { name: 'Сменить пароль' }).click();
+
+    await expect(page.getByText('Пароль изменён')).toBeVisible();
+    await expect(page.getByText('Укажите поле')).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Текущий пароль' })).toHaveValue('');
 });
 
 test('account: вкладка заказов показывает список (positive)', async ({ page }) => {

@@ -26,6 +26,7 @@ import { UserDto } from './dto/UserDto';
 import { hashPassword } from 'src/helpers/authHelper';
 import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dto/ChangePasswordDto';
+import { OkDto } from './dto/OkDto';
 import { LoginDto } from './dto/LoginDto';
 import { ForgotPasswordDto } from './dto/ForgotPasswordDto';
 import { ResetPasswordDto } from './dto/ResetPasswordDto';
@@ -166,10 +167,11 @@ export class AuthController {
 	@Post('change-password')
 	@Auth()
 	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: OkDto })
 	@ApiOperation({ summary: 'Сменить пароль (нужен текущий пароль)' })
 	@ApiCookieAuth('access_token')
 	@ApiBody({ type: ChangePasswordDto })
-	@ApiResponse({ status: 201, description: 'Пароль обновлён' })
+	@ApiResponse({ status: 201, description: 'Пароль обновлён', type: OkDto })
 	@ApiResponse({
 		status: 400,
 		description: 'Неверный текущий пароль или пароли не совпадают'

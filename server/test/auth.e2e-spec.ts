@@ -223,6 +223,23 @@ describe('Auth (e2e)', () => {
 		expect(me.body.tel).toBe('+79991112233');
 	});
 
+	it('профиль без телефона сохраняет null и отклоняет маску', async () => {
+		const customer = await registerAgent(app, CUSTOMER);
+		const cleared = await customer
+			.patch('/api/auth/profile')
+			.send({ fio: 'Новое Имя' })
+			.expect(200);
+
+		expect(cleared.body.tel ?? null).toBeNull();
+		const me = await customer.get('/api/auth/me').expect(200);
+		expect(me.body.tel ?? null).toBeNull();
+
+		await customer
+			.patch('/api/auth/profile')
+			.send({ fio: 'Новое Имя', tel: '+7 (' })
+			.expect(422);
+	});
+
 	it('профиль: без сессии — 401', async () => {
 		await request(app.getHttpServer())
 			.patch('/api/auth/profile')
@@ -242,7 +259,7 @@ describe('Auth (e2e)', () => {
 			})
 			.expect(400);
 
-		await customer
+		const changed = await customer
 			.post('/api/auth/change-password')
 			.send({
 				currentPassword: CUSTOMER.password,
@@ -250,6 +267,7 @@ describe('Auth (e2e)', () => {
 				rePassword: 'new-pass-99'
 			})
 			.expect(201);
+		expect(changed.body).toEqual({ ok: true });
 
 		await request(app.getHttpServer())
 			.post('/api/auth/login')

@@ -8,6 +8,8 @@ import {
 } from '@vuelidate/validators';
 import useComponentValue from '~/composables/componentValue';
 
+defineOptions({ inheritAttrs: false });
+
 const props = defineProps({
     modelValue: {
         required: true,
@@ -37,7 +39,10 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:model-value']);
+const attrs = useAttrs();
 const { modelValue, required, icon, email, customRules, minLength } = toRefs(props);
+const passwordVisible = ref(false);
+const isPassword = computed(() => attrs.type === 'password');
 const componentValue = useComponentValue({ modelValue, emit });
 
 const rules = computed(() => ({
@@ -64,8 +69,6 @@ function onInput() {
         $v.value.$validate();
     }
 }
-const attrs = useAttrs();
-
 const inputState = computed(() => (computedErrors.value ? 'danger' : undefined));
 
 const vsInputAttrs = computed(() => {
@@ -76,25 +79,80 @@ const vsInputAttrs = computed(() => {
             delete result[key];
         }
     }
+    if (isPassword.value) {
+        result.type = passwordVisible.value ? 'text' : 'password';
+    }
     return result;
 });
+
+function togglePassword() {
+    passwordVisible.value = !passwordVisible.value;
+}
 </script>
 
 <template>
-    <vs-input
-        v-model="componentValue"
-        class="s-input"
-        :state="inputState"
-        placeholder="Ваш логин"
-        v-bind="vsInputAttrs"
-        @blur="onBlur"
-        @input="onInput"
-    >
-        <template v-if="icon" #icon>
-            <v-icon>{{ `mdi-${icon}` }}</v-icon>
-        </template>
-        <template v-if="computedErrors" #message-danger>
-            {{ computedErrors }}
-        </template>
-    </vs-input>
+    <div class="s-input-field">
+        <vs-input
+            v-model="componentValue"
+            class="s-input"
+            :class="{ 's-input--password': isPassword }"
+            :state="inputState"
+            placeholder="Ваш логин"
+            v-bind="vsInputAttrs"
+            @blur="onBlur"
+            @input="onInput"
+        >
+            <template v-if="icon" #icon>
+                <v-icon>{{ `mdi-${icon}` }}</v-icon>
+            </template>
+            <template v-if="computedErrors" #message-danger>
+                {{ computedErrors }}
+            </template>
+        </vs-input>
+        <button
+            v-if="isPassword"
+            type="button"
+            class="s-input-field__eye"
+            :aria-label="passwordVisible ? 'Скрыть пароль' : 'Показать пароль'"
+            :title="passwordVisible ? 'Скрыть пароль' : 'Показать пароль'"
+            @mousedown.prevent
+            @click="togglePassword"
+        >
+            <v-icon size="small">
+                {{ passwordVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline' }}
+            </v-icon>
+        </button>
+    </div>
 </template>
+
+<style lang="scss" scoped>
+.s-input-field {
+    position: relative;
+    width: 100%;
+}
+
+.s-input--password :deep(.vs-input__original) {
+    padding-right: 36px;
+}
+
+.s-input-field__eye {
+    position: absolute;
+    top: 0;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.65;
+
+    &:hover {
+        opacity: 1;
+    }
+}
+</style>

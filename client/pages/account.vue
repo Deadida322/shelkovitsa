@@ -14,8 +14,8 @@ const authStore = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 
-const tabs = ['profile', 'orders'];
-const tab = ref(tabs.includes(String(route.query.tab)) ? String(route.query.tab) : 'profile');
+const tabs = ['orders', 'profile'];
+const tab = ref(tabs.includes(String(route.query.tab)) ? String(route.query.tab) : 'orders');
 
 const profile = ref({
     mail: '',
@@ -30,6 +30,7 @@ const passwordForm = ref({
     rePassword: '',
 });
 const passwordLoading = ref(false);
+const passwordFormKey = ref(0);
 
 const fioValidation = computed(() => ({
     fioFormat: helpers.withMessage(FIO_MESSAGE, (value) => !value || isValidFio(value)),
@@ -68,15 +69,17 @@ async function saveProfile() {
     if (typeof profile.value.fio === 'string') {
         profile.value.fio = normalizeFio(profile.value.fio);
     }
-    const tel = normalizeRuPhone(profile.value.tel);
+    const digits = String(profile.value.tel ?? '').replace(/\D/g, '');
+    const body = { fio: profile.value.fio };
+    // Пустая маска «+7 (» — не номер. Поле не шлём, на сервере сохранится null.
+    if (digits.length > 1) {
+        body.tel = normalizeRuPhone(profile.value.tel);
+    }
     profileLoading.value = true;
     try {
         const res = await $api('/api/auth/profile', {
             method: 'PATCH',
-            body: {
-                fio: profile.value.fio,
-                tel: tel || null,
-            },
+            body,
         });
         if (res) {
             authStore.user = { ...authStore.user, ...res };
@@ -115,6 +118,7 @@ async function changePassword() {
             body: { ...passwordForm.value },
         });
         passwordForm.value = { currentPassword: '', password: '', rePassword: '' };
+        passwordFormKey.value += 1;
         VsNotification({
             title: 'Сохранено',
             content: 'Пароль изменён',
@@ -139,13 +143,13 @@ async function changePassword() {
 }
 
 watch(tab, (value) => {
-    if (route.query.tab === value || (value === 'profile' && !route.query.tab)) {
+    if (route.query.tab === value || (value === 'orders' && !route.query.tab)) {
         return;
     }
     router.replace({
         query: {
             ...route.query,
-            tab: value === 'profile' ? undefined : value,
+            tab: value === 'orders' ? undefined : value,
         },
     });
 });
@@ -153,7 +157,7 @@ watch(tab, (value) => {
 watch(
     () => route.query.tab,
     (value) => {
-        const next = tabs.includes(String(value)) ? String(value) : 'profile';
+        const next = tabs.includes(String(value)) ? String(value) : 'orders';
         if (tab.value !== next) {
             tab.value = next;
         }
@@ -190,11 +194,13 @@ useHead({
         <h1 class="text-h6 mb-4">Личный кабинет</h1>
 
         <v-tabs v-model="tab" align-tabs="start" color="red-accent-4" class="mb-6">
-            <v-tab value="profile">Профиль</v-tab>
             <v-tab value="orders">Заказы</v-tab>
+            <v-tab value="profile">Профиль</v-tab>
         </v-tabs>
 
-        <div v-if="tab === 'profile'" class="account-page__profile">
+        <AccountOrdersList v-if="tab === 'orders'" />
+
+        <div v-else class="account-page__profile">
             <div class="account-page__card">
                 <div class="text-h6 mb-4">Мои данные</div>
                 <s-form button-label="Сохранить" :loading="profileLoading" @submit="saveProfile">
@@ -228,6 +234,7 @@ useHead({
             <div class="account-page__card">
                 <div class="text-h6 mb-4">Смена пароля</div>
                 <s-form
+                    :key="passwordFormKey"
                     button-label="Сменить пароль"
                     :loading="passwordLoading"
                     @submit="changePassword"
@@ -264,8 +271,6 @@ useHead({
                 </s-form>
             </div>
         </div>
-
-        <AccountOrdersList v-else />
     </div>
 </template>
 
