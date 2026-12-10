@@ -69,6 +69,26 @@ test('account: неверный текущий пароль не проходи�
     await expect(page.getByText('Неверный текущий пароль')).toBeVisible();
 });
 
+test('account: тот же пароль не уходит на сервер (negative)', async ({ page }) => {
+    await installMockApi(page, { role: 'user' });
+    await page.goto('/account?tab=profile');
+
+    let changeCalls = 0;
+    page.on('request', (request) => {
+        if (request.url().includes('/api/auth/change-password')) {
+            changeCalls += 1;
+        }
+    });
+
+    await page.getByRole('textbox', { name: 'Текущий пароль' }).fill('user-pass');
+    await page.getByRole('textbox', { name: 'Новый пароль', exact: true }).fill('user-pass');
+    await page.getByRole('textbox', { name: 'Повторите новый пароль' }).fill('user-pass');
+    await page.getByRole('button', { name: 'Сменить пароль' }).click();
+
+    await expect(page.getByText('Новый пароль совпадает с текущим')).toBeVisible();
+    expect(changeCalls).toBe(0);
+});
+
 test('account: после смены пароля форма чистая (positive)', async ({ page }) => {
     await installMockApi(page, { role: 'user' });
     await page.goto('/account?tab=profile');

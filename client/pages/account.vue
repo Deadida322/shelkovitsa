@@ -43,6 +43,12 @@ const telOptionalValidation = computed(() => ({
         return digits.length === 11 && digits.startsWith('7');
     }),
 }));
+const newPasswordValidation = computed(() => ({
+    notSame: helpers.withMessage(
+        'Новый пароль совпадает с текущим',
+        (value) => !value || value !== passwordForm.value.currentPassword,
+    ),
+}));
 const rePasswordValidation = computed(() => ({
     match: helpers.withMessage(
         'Пароли не совпадают',
@@ -256,6 +262,7 @@ useHead({
                             icon="lock-outline"
                             required
                             :min-length="8"
+                            :custom-rules="newPasswordValidation"
                         />
                         <s-input
                             v-model="passwordForm.rePassword"
