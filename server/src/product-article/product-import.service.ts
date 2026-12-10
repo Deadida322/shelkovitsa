@@ -43,6 +43,30 @@ interface PendingImages {
 	imageUrls: string[];
 }
 
+interface PreparedRow {
+	number: number;
+	values: unknown[];
+	product?: ParseProductArticleDto;
+	mappedColor?: string;
+	mappedSize?: string;
+	error?: string;
+}
+
+export interface ImportPreview {
+	dryRun: true;
+	accepted: number;
+	rejected: number;
+	wouldClearCatalog: boolean;
+	positions: Array<{
+		row: number;
+		article: string;
+		color: string;
+		size: string;
+		amount: number;
+	}>;
+	errors: Array<{ row: number; message: string }>;
+}
+
 /**
  * Импорт каталога из Excel-выгрузки поставщика.
  * Каждая строка — вариант товара (артикул + цвет + размер) со своей транзакцией;
@@ -64,78 +88,167 @@ export class ProductImportService {
 		return image.key;
 	}
 
+	/** Разбор файла без записи: дубли позиции — ошибки, остатки не складываются. */
+	async previewFromExcel(
+		filePath: string,
+		options: UploadProductArticleFileDto
+	): Promise<ImportPreview> {
+		const prepared = await this.prepareRows(filePath);
+		return this.toPreview(prepared, options.isDeletedOther === true);
+	}
+
 	async importFromExcel(
 		filePath: string,
 		options: UploadProductArticleFileDto,
 		// для быстрого сида без сети картинки можно не качать
 		{ downloadImages = true }: { downloadImages?: boolean } = {}
 	): Promise<Buffer> {
-		// Первый проход — только проверка: каталог не трогаем, пока весь файл не прочитан
+		const prepared = await this.prepareRows(filePath);
+		const errorRows: unknown[][] = prepared
+			.filter((row) => row.error)
+			.map((row) => [...row.values, '', row.error]);
+
+		if (options.isDeletedOther) {
+			await this.clearCatalog();
+		}
+
+		for (const row of prepared) {
+			if (row.error || !row.product || !row.mappedColor || !row.mappedSize) {
+				continue;
+			}
+			try {
+				const pending = await this.importRow(
+					row.product,
+					row.mappedColor,
+					row.mappedSize
+				);
+				if (downloadImages) {
+					await this.downloadImages(pending);
+				}
+			} catch (err) {
+				errorRows.push([
+					...row.values,
+					'',
+					`Строка ${row.number}: `,
+					String(err)
+				]);
+			}
+		}
+
+		return buildXlsx(errorRows.length ? 'Ошибки' : 'Ошибок нет', errorRows);
+	}
+
+	private async prepareRows(filePath: string): Promise<PreparedRow[]> {
+		const colorMap = await loadColorMap();
+		const sizeMap = await loadSizeMap();
+		const knownColors = new Set(
+			(
+				await this.dataSource.getRepository(ProductColor).find({
+					select: { name: true }
+				})
+			).map((color) => color.name)
+		);
+		const prepared: PreparedRow[] = [];
 		let rowCount = 0;
-		await this.readRows(filePath, () => {
+		let isFirstRow = true;
+
+		await this.readRows(filePath, ({ number, values }) => {
 			rowCount++;
+			// строка заголовка выгрузки («Код», «Категория», …, «Цена»)
+			if (isFirstRow) {
+				isFirstRow = false;
+				if (Number.isNaN(Number(values[COLUMNS.price]))) {
+					return;
+				}
+			}
+
+			const product = this.readRow(values);
+			const row: PreparedRow = { number, values, product };
+			if (isExcludedCategory(product.productCategory)) {
+				row.error = `В строке ${number} категория «${product.productCategory}» не импортируется (служебная: образцы, некондиция, уценка)`;
+			} else {
+				const missing = this.findMissingFields(product);
+				if (missing.length) {
+					row.error = `В строке ${number} отсутствуют обязательные поля: ${missing.join(', ')}`;
+				}
+			}
+
+			if (!row.error) {
+				const mappedColor = colorMap.get(product.color.name);
+				const mappedSize = sizeMap.get(product.size.toUpperCase());
+				if (!mappedColor) {
+					row.error = `Строка ${number}: ${String(new Error('Нет такого цвета в файле преобразования'))}`;
+				} else if (!knownColors.has(mappedColor)) {
+					row.error = `Строка ${number}: ${String(new Error('В БД не найден такой цвет'))}`;
+				} else if (!mappedSize) {
+					row.error = `Строка ${number}: ${String(new Error('Нет такого размера в файле преобразования'))}`;
+				} else {
+					row.mappedColor = mappedColor;
+					row.mappedSize = mappedSize;
+				}
+			}
+
+			prepared.push(row);
 		});
+
 		if (!rowCount) {
 			throw new BadRequestException(
 				'В файле нет данных на первом листе (пустой файл или неверный формат)'
 			);
 		}
 
-		if (options.isDeletedOther) {
-			await this.clearCatalog();
+		this.markDuplicatePositions(prepared);
+		return prepared;
+	}
+
+	/** Один и тот же вариант каталога в файле — ошибка на каждой такой строке. */
+	private markDuplicatePositions(rows: PreparedRow[]) {
+		const groups = new Map<string, PreparedRow[]>();
+		for (const row of rows) {
+			if (row.error || !row.product || !row.mappedColor || !row.mappedSize) {
+				continue;
+			}
+			const key = `${row.product.article}\0${row.mappedColor}\0${row.mappedSize}`;
+			const list = groups.get(key) ?? [];
+			list.push(row);
+			groups.set(key, list);
 		}
 
-		const colorMap = await loadColorMap();
-		const sizeMap = await loadSizeMap();
-		const errorRows: unknown[][] = [];
-		let isFirstRow = true;
-		/** Внутри одного файла: повторный hit того же варианта (склейка цветов) → суммируем amount */
-		const touchedProductIds = new Set<number>();
-
-		await this.readRows(filePath, async ({ number, values: rowValues }) => {
-			// строка заголовка выгрузки («Код», «Категория», …, «Цена»)
-			if (isFirstRow) {
-				isFirstRow = false;
-				if (Number.isNaN(Number(rowValues[COLUMNS.price]))) {
-					return;
-				}
+		for (const list of groups.values()) {
+			if (list.length < 2) {
+				continue;
 			}
-
-			try {
-				const product = this.readRow(rowValues);
-				if (isExcludedCategory(product.productCategory)) {
-					errorRows.push([
-						...rowValues,
-						'',
-						`В строке ${number} категория «${product.productCategory}» не импортируется (служебная: образцы, некондиция, уценка)`
-					]);
-					return;
-				}
-				const missing = this.findMissingFields(product);
-				if (missing.length) {
-					errorRows.push([
-						...rowValues,
-						'',
-						`В строке ${number} отсутствуют обязательные поля: ${missing.join(', ')}`
-					]);
-					return;
-				}
-
-				const pending = await this.importRow(
-					product,
-					colorMap,
-					sizeMap,
-					touchedProductIds
-				);
-				if (downloadImages) {
-					await this.downloadImages(pending);
-				}
-			} catch (err) {
-				errorRows.push([...rowValues, '', `Строка ${number}: `, String(err)]);
+			const numbers = list.map((row) => row.number).join(', ');
+			const sample = list[0];
+			for (const row of list) {
+				row.error =
+					`Строка ${row.number}: Позиция повторяется в строках ${numbers} ` +
+					`(артикул ${sample.product?.article}, цвет «${sample.mappedColor}», размер ${sample.mappedSize}). ` +
+					'Остатки не складываются';
 			}
-		});
+		}
+	}
 
-		return buildXlsx(errorRows.length ? 'Ошибки' : 'Ошибок нет', errorRows);
+	private toPreview(rows: PreparedRow[], wouldClearCatalog: boolean): ImportPreview {
+		const accepted = rows.filter((row) => !row.error);
+		const rejected = rows.filter((row) => row.error);
+		return {
+			dryRun: true,
+			accepted: accepted.length,
+			rejected: rejected.length,
+			wouldClearCatalog,
+			positions: accepted.map((row) => ({
+				row: row.number,
+				article: row.product?.article ?? '',
+				color: row.mappedColor ?? '',
+				size: row.mappedSize ?? '',
+				amount: row.product?.amount ?? 0
+			})),
+			errors: rejected.map((row) => ({
+				row: row.number,
+				message: row.error ?? ''
+			}))
+		};
 	}
 
 	// Строки файла по одной; ошибка формата или лимита — 400 с понятным текстом
@@ -203,19 +316,9 @@ export class ProductImportService {
 
 	private async importRow(
 		productDto: ParseProductArticleDto,
-		colorMap: Map<string, string>,
-		sizeMap: Map<string, string>,
-		touchedProductIds: Set<number>
+		mappedColor: string,
+		mappedSize: string
 	): Promise<PendingImages> {
-		const mappedColor = colorMap.get(productDto.color.name);
-		if (!mappedColor) {
-			throw new Error(`Нет такого цвета в файле преобразования`);
-		}
-		const mappedSize = sizeMap.get(productDto.size.toUpperCase());
-		if (!mappedSize) {
-			throw new Error(`Нет такого размера в файле преобразования`);
-		}
-
 		return this.dataSource.transaction(async (manager) => {
 			const productSubcategory = await this.findOrCreateSubcategory(
 				manager,
@@ -252,23 +355,17 @@ export class ProductImportService {
 				withDeleted: true
 			});
 			if (existProduct) {
-				// Первый hit в этом файле — взять amount из строки; склейка цветов — сумма
-				const amount = touchedProductIds.has(existProduct.id)
-					? (existProduct.amount ?? 0) + productDto.amount
-					: productDto.amount;
 				await manager.update(Product, existProduct.id, {
-					amount,
+					amount: productDto.amount,
 					deleted_at: null
 				});
-				touchedProductIds.add(existProduct.id);
 			} else {
-				const created = await manager.save(Product, {
+				await manager.save(Product, {
 					amount: productDto.amount,
 					productColor: color,
 					productSize: size,
 					productArticle: article
 				});
-				touchedProductIds.add(created.id);
 			}
 
 			return {

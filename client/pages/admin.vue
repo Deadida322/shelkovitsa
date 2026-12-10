@@ -1,21 +1,19 @@
 <script setup>
-import adminCategories from '@/components/admin/categories';
-import adminOrders from '@/components/admin/orders';
-import adminProducts from '@/components/admin/products';
-
 definePageMeta({
     middleware: ['auth'],
+    layout: 'admin',
 });
 
 const route = useRoute();
 const router = useRouter();
 const tabs = ['products', 'orders', 'categories'];
 const tab = ref(tabs.includes(route.query.tab) ? route.query.tab : 'products');
-const componentsMap = {
-    products: adminProducts,
-    categories: adminCategories,
-    orders: adminOrders,
+const panels = {
+    products: defineAsyncComponent(() => import('@/components/admin/products.vue')),
+    categories: defineAsyncComponent(() => import('@/components/admin/categories.vue')),
+    orders: defineAsyncComponent(() => import('@/components/admin/orders.vue')),
 };
+const activePanel = computed(() => panels[tab.value]);
 
 watch(tab, (value) => {
     if (route.query.tab === value) {
@@ -60,11 +58,7 @@ watch(
                 <v-tab value="orders">Заказы</v-tab>
             </v-tabs>
             <v-card-text>
-                <v-tabs-window v-model="tab">
-                    <v-tabs-window-item v-for="n in tabs" :key="n" :value="n">
-                        <component :is="componentsMap[n]" />
-                    </v-tabs-window-item>
-                </v-tabs-window>
+                <component :is="activePanel" />
             </v-card-text>
         </v-card>
     </div>

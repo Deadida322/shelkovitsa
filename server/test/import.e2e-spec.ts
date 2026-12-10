@@ -559,13 +559,12 @@ describe('Импорт каталога из Excel (e2e)', () => {
 
 			// «3/4» нет в sizes.xlsx — строка уходит в ошибки с понятной причиной
 			expect(errorText).toMatch(/339дбПиждо-4гм.*размера/);
+			// Dune и Nilo у 1030217Ут оба становятся «Бежевый»: 3 пары (M, L, XL) — ошибки, не сумма
+			expect(errorText).toMatch(/1030217Ут/);
+			expect(errorText).toMatch(/Остатки не складываются/);
 
-			expect(errors).toHaveLength(1);
-			// у 1030217Ут цвета поставщика Dune и Nilo оба → «Бежевый» по colors.xlsx:
-			// 3 пары строк (M, L, XL) склеиваются в один вариант каталога
-			expect(await manager().count(Product)).toBe(
-				sample.length - errors.length - 3
-			);
+			expect(errors).toHaveLength(7);
+			expect(await manager().count(Product)).toBe(sample.length - errors.length);
 
 			const first = await manager().findOne(ProductArticle, {
 				where: { article: '1025612Брк' },
@@ -580,20 +579,73 @@ describe('Импорт каталога из Excel (e2e)', () => {
 			);
 		});
 
-		// Dune и Nilo → «Бежевый»: один вариант каталога, остатки строк суммируются
-		it('два цвета поставщика → один цвет каталога: один вариант, сумма остатков', async () => {
+		it('повтор позиции в файле — ошибка, остатки не складываются', async () => {
 			const res = await send(
 				await excelLikeXlsx([
-					row({ article: 'MERGE-1', color: 'Dune', amount: '>5' }),
-					row({ article: 'MERGE-1', color: 'Nilo', amount: 2 })
+					row({ article: 'DUP-1', color: 'Dune', amount: '>5' }),
+					row({ article: 'DUP-1', color: 'Nilo', amount: 2 }),
+					row({ article: 'UNIQ-1', amount: 5 })
 				])
 			).expect(200);
-			expect(await errorRows(res.body)).toEqual([]);
-			const products = await manager().find(Product, {
-				relations: { productArticle: true }
-			});
-			expect(products.map((p) => [p.productColor.name, p.amount])).toEqual([
-				['Бежевый', 7]
+			const errors = await errorRows(res.body);
+			const errorText = errors.map((r) => r.join(' ')).join('\n');
+			expect(errors).toHaveLength(2);
+			expect(errorText).toMatch(/Позиция повторяется в строках 1, 2/);
+			expect(errorText).toMatch(/цвет «Бежевый», размер 40/);
+			expect(errorText).toMatch(/Остатки не складываются/);
+
+			const articles = await manager().find(ProductArticle);
+			expect(articles.map((a) => a.article)).toEqual(['UNIQ-1']);
+			const products = await manager().find(Product);
+			expect(products.map((p) => p.amount)).toEqual([5]);
+		});
+
+		it('две одинаковые строки одного цвета не удваивают остаток', async () => {
+			const res = await send(
+				await excelLikeXlsx([
+					row({ article: 'SAME-1', amount: 3 }),
+					row({ article: 'SAME-1', amount: 9 })
+				])
+			).expect(200);
+			expect(
+				(await errorRows(res.body)).map((r) => r.join(' ')).join('\n')
+			).toMatch(/Позиция повторяется/);
+			expect(await manager().count(Product)).toBe(0);
+		});
+
+		it('проверка файла не пишет и не очищает каталог', async () => {
+			await upload([row({ article: 'KEEP-1' })]);
+			const res = await admin
+				.post('/api/admin/product-article/import?dryRun=true')
+				.field('isDeletedOther', 'true')
+				.attach(
+					'file',
+					await buildXlsx('Лист1', [
+						row({ article: 'NEW-1', color: 'Dune', amount: 4 }),
+						row({ article: 'NEW-1', color: 'Nilo', amount: 2 }),
+						row({ article: 'NEW-2', amount: 1 })
+					]),
+					'import.xlsx'
+				)
+				.expect(200);
+
+			expect(res.body.dryRun).toBe(true);
+			expect(res.body.wouldClearCatalog).toBe(true);
+			expect(res.body.accepted).toBe(1);
+			expect(res.body.rejected).toBe(2);
+			expect(res.body.errors.map((e) => e.message).join('\n')).toMatch(
+				/Позиция повторяется в строках/
+			);
+			expect(res.body.positions).toEqual([
+				expect.objectContaining({
+					article: 'NEW-2',
+					color: 'Бежевый',
+					size: '40',
+					amount: 1
+				})
+			]);
+			expect((await manager().find(ProductArticle)).map((a) => a.article)).toEqual([
+				'KEEP-1'
 			]);
 		});
 

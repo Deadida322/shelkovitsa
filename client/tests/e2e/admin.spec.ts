@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
 import { installMockApi } from './helpers/mockApi';
 
@@ -104,4 +105,55 @@ test('admin/orders: статус меняется по допустимому п
     await page.getByRole('option', { name: 'В работе' }).click();
     await patchRequest;
     await expect(orderRow.getByText('В работе')).toBeVisible();
+});
+
+test('admin/products: проверка файла показывает повтор и не пишет каталог', async ({ page }) => {
+    await installMockApi(page, { role: 'admin' });
+    const writes: string[] = [];
+    await page.route('**/api/admin/product-article/import**', async (route) => {
+        const url = route.request().url();
+        if (url.includes('dryRun=true')) {
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    dryRun: true,
+                    accepted: 1,
+                    rejected: 2,
+                    wouldClearCatalog: false,
+                    positions: [],
+                    errors: [
+                        {
+                            row: 2,
+                            message:
+                                'Строка 2: Позиция повторяется в строках 2, 3. Остатки не складываются',
+                        },
+                        {
+                            row: 3,
+                            message:
+                                'Строка 3: Позиция повторяется в строках 2, 3. Остатки не складываются',
+                        },
+                    ],
+                }),
+            });
+        }
+        writes.push(url);
+        return route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: { message: 'write' } }),
+        });
+    });
+
+    await page.goto('/admin');
+    await expect(page.getByRole('tab', { name: 'Продукты' })).toBeVisible({ timeout: 15000 });
+    await page.locator('input[type="file"]').setInputFiles({
+        name: 'catalog.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: Buffer.from('preview'),
+    });
+    await page.getByRole('button', { name: 'Проверить' }).click();
+    await expect(page.getByText('Примется строк: 1. Ошибок: 2.')).toBeVisible();
+    await expect(page.getByText(/Остатки не складываются/).first()).toBeVisible();
+    expect(writes).toEqual([]);
 });
