@@ -77,6 +77,15 @@ export default defineNuxtConfig({
         compressPublicAssets: true,
     },
     hooks: {
+        // Админка грузится только со страницы /admin и не попадает в общий список компонентов витрины
+        'components:dirs': function (dirs) {
+            for (const dir of dirs) {
+                const normalized = String(dir.path).replace(/\\/g, '/');
+                if (normalized.endsWith('/components')) {
+                    dir.ignore = [...(dir.ignore || []), '**/admin/**'];
+                }
+            }
+        },
         'vite:extendConfig': function (viteInlineConfig) {
             viteInlineConfig.server = {
                 ...viteInlineConfig.server,

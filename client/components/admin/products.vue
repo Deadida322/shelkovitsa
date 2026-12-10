@@ -10,6 +10,10 @@ const categoriesStore = useCategoriesStore();
 
 const modalShow = ref(false);
 const isDeletedOther = ref(false);
+const importFile = ref(null);
+const preview = ref(null);
+const importError = ref('');
+const checking = ref(false);
 const loading = ref(false);
 const products = ref([]);
 const page = ref(1);
@@ -398,19 +402,69 @@ onMounted(() => {
     openArticleFromRoute();
 });
 
-async function updateXlsx(file) {
+watch([importFile, isDeletedOther], () => {
+    preview.value = null;
+    importError.value = '';
+});
+
+const shownPreviewErrors = computed(() => (preview.value?.errors ?? []).slice(0, 20));
+
+function selectedImportFile() {
+    const value = importFile.value;
+    return Array.isArray(value) ? value[0] : value;
+}
+
+function importFormData() {
+    const file = selectedImportFile();
     const formData = new FormData();
     formData.append('file', file, file.name);
     formData.append('isDeletedOther', isDeletedOther.value);
+    return formData;
+}
+
+function notifyImportError(error) {
+    VsNotification({
+        title: 'Ошибка!',
+        content: error?.message || 'Не удалось обработать файл',
+        position: 'bottom-center',
+        border: 'error',
+    });
+}
+
+async function checkXlsx() {
+    if (!selectedImportFile()) return;
+
+    checking.value = true;
+    preview.value = null;
+    importError.value = '';
+    try {
+        preview.value = await $api('/api/admin/product-article/import?dryRun=true', {
+            method: 'POST',
+            body: importFormData(),
+        });
+    } catch (error) {
+        console.error('Ошибка проверки файла:', error);
+        importError.value = 'Не удалось проверить файл';
+        notifyImportError(error);
+    } finally {
+        checking.value = false;
+    }
+}
+
+async function writeXlsx() {
+    if (!selectedImportFile()) return;
+
     loading.value = true;
+    importError.value = '';
     try {
         const response = await $api('/api/admin/product-article/import', {
             method: 'POST',
-            body: formData,
+            body: importFormData(),
             responseType: 'blob',
         });
         getProducts();
         loadBrandOptions();
+        preview.value = null;
 
         const url = window.URL.createObjectURL(new Blob([response]));
         const link = document.createElement('a');
@@ -420,13 +474,10 @@ async function updateXlsx(file) {
         link.click();
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
-    } catch (e) {
-        VsNotification({
-            title: 'Ошибка!',
-            content: e.message,
-            position: 'bottom-center',
-            border: 'error',
-        });
+    } catch (error) {
+        console.error('Ошибка загрузки файла:', error);
+        importError.value = 'Не удалось записать каталог';
+        notifyImportError(error);
     } finally {
         loading.value = false;
     }
@@ -454,23 +505,55 @@ const headers = [
 
         <div class="admin-products__import">
             <v-file-input
-                :loading="loading"
+                v-model="importFile"
+                :loading="loading || checking"
                 density="compact"
                 hide-details
                 label="Загрузить эксель"
                 variant="solo-filled"
                 accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                @update:model-value="updateXlsx"
             />
+            <v-btn
+                :disabled="!selectedImportFile() || loading"
+                :loading="checking"
+                variant="outlined"
+                @click="checkXlsx"
+            >
+                Проверить
+            </v-btn>
+            <v-btn
+                :disabled="!selectedImportFile() || checking"
+                :loading="loading"
+                color="red-accent-4"
+                @click="writeXlsx"
+            >
+                Записать
+            </v-btn>
             <v-checkbox
                 v-model="isDeletedOther"
                 v-tooltip="'Товары из файла полностью перезапишут текущие'"
                 class="admin-products__rewrite"
                 color="red"
                 hide-details
-                :loading="loading"
+                :loading="loading || checking"
                 label="Обновить целиком"
             />
+        </div>
+        <div v-if="importError" class="text-body-2 mt-2 text-error">{{ importError }}</div>
+        <div v-if="preview" class="text-body-2 mt-2">
+            <div>
+                Примется строк: {{ preview.accepted }}. Ошибок: {{ preview.rejected }}. Каталог не
+                изменён.
+            </div>
+            <div v-if="preview.wouldClearCatalog">
+                При записи текущий каталог будет заменён целиком.
+            </div>
+            <div v-for="error in shownPreviewErrors" :key="`${error.row}-${error.message}`">
+                {{ error.message }}
+            </div>
+            <div v-if="preview.errors.length > shownPreviewErrors.length">
+                И ещё {{ preview.errors.length - shownPreviewErrors.length }}
+            </div>
         </div>
 
         <v-divider class="my-4" />

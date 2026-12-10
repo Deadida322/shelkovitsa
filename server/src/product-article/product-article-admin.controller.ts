@@ -171,17 +171,26 @@ export class ProductArticleAdminController {
 	@UseInterceptors(fileInterceptor)
 	@ApiConsumes('multipart/form-data')
 	@ApiOperation({
-		summary: 'Импорт каталога из Excel. Возвращает Excel со строками-ошибками'
+		summary:
+			'Импорт каталога из Excel. dryRun=true — отчёт без записи, иначе Excel со строками-ошибками'
 	})
 	async import(
 		@UploadedFile(parseFileBuilder())
 		file: Express.Multer.File,
 		@Body() uploadFileDto: UploadProductArticleFileDto,
+		@Query('dryRun') dryRun: string | undefined,
 		@Req() req: Request
 	) {
 		const filePath = getSrcPath(file.filename);
 		try {
 			await assertExcelFile(filePath, file);
+			if (dryRun === 'true') {
+				// await до finally: иначе временный файл удалится раньше, чем отчёт его прочитает
+				return await this.productImportService.previewFromExcel(
+					filePath,
+					uploadFileDto
+				);
+			}
 			const errorFile = await this.productImportService.importFromExcel(
 				filePath,
 				uploadFileDto
