@@ -133,6 +133,9 @@ export class AuthService {
 		if (!currentOk) {
 			throw new BadRequestException('Неверный текущий пароль');
 		}
+		if (dto.password === dto.currentPassword) {
+			throw new BadRequestException('Новый пароль совпадает с текущим');
+		}
 
 		user.password = await hashPassword(dto.password);
 		await this.usersRepository.save(user);

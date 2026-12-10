@@ -259,6 +259,16 @@ describe('Auth (e2e)', () => {
 			})
 			.expect(400);
 
+		const same = await customer
+			.post('/api/auth/change-password')
+			.send({
+				currentPassword: CUSTOMER.password,
+				password: CUSTOMER.password,
+				rePassword: CUSTOMER.password
+			})
+			.expect(400);
+		expect(same.body.error.message).toBe('Новый пароль совпадает с текущим');
+
 		const changed = await customer
 			.post('/api/auth/change-password')
 			.send({
