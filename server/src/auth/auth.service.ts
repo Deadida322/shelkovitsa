@@ -7,13 +7,15 @@ import { AuditService } from 'src/audit/audit.service';
 import { AuditActions } from 'src/audit/audit.types';
 import { PasswordResetToken } from 'src/db/entities/PasswordResetToken';
 import { User, UserRole } from 'src/db/entities/User';
-import { hashPassword } from 'src/helpers/authHelper';
+import { hashPassword, verifyPassword } from 'src/helpers/authHelper';
 import { MailService } from 'src/mail/mail.service';
 import { buildPasswordResetMail } from 'src/mail/order-mail.templates';
 import { UserInRequest } from 'src/types/express/custom';
 import { UserService } from 'src/user/user.service';
+import { ChangePasswordDto } from './dto/ChangePasswordDto';
 import { LoginDto } from './dto/LoginDto';
 import { ResetPasswordDto } from './dto/ResetPasswordDto';
+import { UpdateProfileDto } from './dto/UpdateProfileDto';
 
 const RESET_TTL_MS = 60 * 60 * 1000; // 1 час
 
@@ -91,6 +93,53 @@ export class AuthService {
 		this.audit.record({
 			actor: { id: user.id, mail: user.mail },
 			action: AuditActions.AUTH_PASSWORD_RESET_REQUEST,
+			entity: 'user',
+			entityId: user.id
+		});
+	}
+
+	async updateProfile(userId: number, dto: UpdateProfileDto): Promise<User> {
+		const user = await this.usersRepository.findOne({ where: { id: userId } });
+		if (!user) {
+			throw new UnauthorizedException();
+		}
+
+		user.fio = dto.fio;
+		user.tel = dto.tel ?? null;
+		await this.usersRepository.save(user);
+
+		this.audit.record({
+			actor: { id: user.id, mail: user.mail },
+			action: AuditActions.AUTH_PROFILE_UPDATE,
+			entity: 'user',
+			entityId: user.id,
+			meta: { hasTel: Boolean(user.tel) }
+		});
+
+		return user;
+	}
+
+	async changePassword(userId: number, dto: ChangePasswordDto): Promise<void> {
+		if (dto.password !== dto.rePassword) {
+			throw new BadRequestException('Пароли не совпадают');
+		}
+
+		const user = await this.usersRepository.findOne({ where: { id: userId } });
+		if (!user) {
+			throw new UnauthorizedException();
+		}
+
+		const currentOk = await verifyPassword(dto.currentPassword, user.password);
+		if (!currentOk) {
+			throw new BadRequestException('Неверный текущий пароль');
+		}
+
+		user.password = await hashPassword(dto.password);
+		await this.usersRepository.save(user);
+
+		this.audit.record({
+			actor: { id: user.id, mail: user.mail },
+			action: AuditActions.AUTH_PASSWORD_CHANGE,
 			entity: 'user',
 			entityId: user.id
 		});

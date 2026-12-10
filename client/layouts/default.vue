@@ -15,7 +15,7 @@ const route = useRoute();
 const isAdminPage = computed(() => route.path.startsWith('/admin'));
 
 /** Sticky cart hidden on checkout/admin and auth-only flows */
-const CART_DISABLED_EXACT = ['/deliver', '/orders', '/signin', '/signup', '/recover'];
+const CART_DISABLED_EXACT = ['/deliver', '/orders', '/account', '/signin', '/signup', '/recover'];
 const CART_DISABLED_PREFIXES = ['/admin'];
 
 const shouldDisableCart = (path) =>

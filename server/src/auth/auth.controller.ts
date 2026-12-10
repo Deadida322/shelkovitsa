@@ -3,6 +3,7 @@ import {
 	Body,
 	Controller,
 	Get,
+	Patch,
 	Post,
 	Req,
 	Res,
@@ -24,9 +25,12 @@ import { RegisterDto } from './dto/RegisterDto';
 import { UserDto } from './dto/UserDto';
 import { hashPassword } from 'src/helpers/authHelper';
 import { AuthService } from './auth.service';
+import { ChangePasswordDto } from './dto/ChangePasswordDto';
+import { OkDto } from './dto/OkDto';
 import { LoginDto } from './dto/LoginDto';
 import { ForgotPasswordDto } from './dto/ForgotPasswordDto';
 import { ResetPasswordDto } from './dto/ResetPasswordDto';
+import { UpdateProfileDto } from './dto/UpdateProfileDto';
 import { Response, Request } from 'express';
 import { Auth } from 'src/decorators/auth';
 import { Throttle } from '@nestjs/throttler';
@@ -140,6 +144,41 @@ export class AuthController {
 	@ApiResponse({ status: 200, description: 'Информация о пользователе', type: UserDto })
 	async getMe(@Req() request: Request) {
 		return request.user;
+	}
+
+	@Patch('profile')
+	@Auth()
+	@Throttle(AUTH_THROTTLE)
+	@ApiOperation({ summary: 'Обновить ФИО и телефон текущего пользователя' })
+	@ApiCookieAuth('access_token')
+	@ApiBody({ type: UpdateProfileDto })
+	@ApiResponse({ status: 200, description: 'Профиль обновлён', type: UserDto })
+	async updateProfile(
+		@Req() request: Request,
+		@Body() dto: UpdateProfileDto,
+		@Res({ passthrough: true }) response: Response
+	) {
+		const user = await this.authService.updateProfile(request.user.id, dto);
+		const { access_token } = await this.authService.generateAccess(user);
+		response.cookie('access_token', access_token, cookieOptions);
+		return user;
+	}
+
+	@Post('change-password')
+	@Auth()
+	@Throttle(AUTH_THROTTLE)
+	@SerializeOptions({ type: OkDto })
+	@ApiOperation({ summary: 'Сменить пароль (нужен текущий пароль)' })
+	@ApiCookieAuth('access_token')
+	@ApiBody({ type: ChangePasswordDto })
+	@ApiResponse({ status: 201, description: 'Пароль обновлён', type: OkDto })
+	@ApiResponse({
+		status: 400,
+		description: 'Неверный текущий пароль или пароли не совпадают'
+	})
+	async changePassword(@Req() request: Request, @Body() dto: ChangePasswordDto) {
+		await this.authService.changePassword(request.user.id, dto);
+		return { ok: true };
 	}
 
 	@Post('logout')

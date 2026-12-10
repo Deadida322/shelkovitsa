@@ -14,7 +14,12 @@ export function isAuthRequiredApiPath(pathname) {
 
 /** Страницы с middleware auth/user — при 401 логично увести на вход. */
 export function isProtectedAppRoute(path) {
-    return path.startsWith('/admin') || path === '/orders';
+    return (
+        path.startsWith('/admin') ||
+        path === '/orders' ||
+        path === '/account' ||
+        path.startsWith('/account/')
+    );
 }
 
 /** Редирект только на защищённых страницах (ЛК/админка), не с публичной витрины. */

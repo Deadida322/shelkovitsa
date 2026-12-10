@@ -22,17 +22,20 @@ const router = useRouter();
 const isNavCompact = computed(() => navReady.value && bp.isNavCompact);
 const isNavWide = computed(() => !navReady.value || bp.isNavWide);
 
-/** Базовое меню на SSR/гидрации; «ЗАКАЗЫ» — только после mount */
+const isLoggedIn = computed(() => Boolean(authStore.user?.mail));
+
+/** Базовое меню на SSR/гидрации; «КАБИНЕТ» — только после проверки сессии */
 const menuItems = computed(() => {
     const items = [...menu];
-    if (!navReady.value || !authStore.user) return items;
+    if (!navReady.value || !isLoggedIn.value) return items;
     const contactsIdx = items.findIndex((item) => item.to === '/contacts');
     const insertAt = contactsIdx >= 0 ? contactsIdx : items.length;
-    items.splice(insertAt, 0, { title: 'ЗАКАЗЫ', to: '/orders' });
+    items.splice(insertAt, 0, { title: 'КАБИНЕТ', to: '/account' });
     return items;
 });
 
-onMounted(() => {
+onMounted(async () => {
+    await authStore.getMe();
     navReady.value = true;
 });
 
@@ -61,6 +64,9 @@ function isMenuActive(to) {
     if (to === '/catalog') {
         return route.path.startsWith('/catalog');
     }
+    if (to === '/account') {
+        return route.path === '/account' || route.path === '/orders';
+    }
     return active.value === to;
 }
 </script>
@@ -83,8 +89,8 @@ function isMenuActive(to) {
         </vs-navbar-item>
         <template #right>
             <client-only>
-                <template v-if="authStore.user">
-                    <NuxtLink v-if="authStore.user.isAdmin" to="/admin" class="mr-2">
+                <template v-if="isLoggedIn">
+                    <NuxtLink v-if="authStore.user?.isAdmin" to="/admin" class="mr-2">
                         <v-btn
                             variant="tonal"
                             size="small"
@@ -101,7 +107,7 @@ function isMenuActive(to) {
                         @click="authStore.logout()"
                     />
                 </template>
-                <template v-else-if="!authStore.loading">
+                <template v-else>
                     <NuxtLink v-show="isNavWide" to="/signin">
                         <vs-button type="flat">Войти</vs-button>
                     </NuxtLink>
