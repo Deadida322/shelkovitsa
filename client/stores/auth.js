@@ -28,8 +28,8 @@ export const useAuthStore = defineStore('auth', () => {
         if (res.isAdmin) {
             navigateTo({ path: '/admin' });
         } else {
-            navigateTo({ path: '/account' });
             useCartStore().mergeCartWithBackend();
+            navigateTo('/');
         }
     };
 

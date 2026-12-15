@@ -25,6 +25,19 @@ test('signin: админ входит и попадает в /admin (positive)',
     await expect(page.getByRole('heading', { name: 'Администрирование продуктов' })).toBeVisible();
 });
 
+test('signin: покупатель после входа попадает на главную (positive)', async ({ page }) => {
+    await installMockApi(page, { role: 'user', loginMode: 'success-user' });
+    await page.goto('/signin');
+
+    await page.getByRole('textbox', { name: /Ваш логин/i }).fill('user@shelkovitsa.local');
+    await page.getByRole('textbox', { name: /Введите пароль/i }).fill('user-pass');
+    await page.getByRole('button', { name: 'Отправить' }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page).not.toHaveURL(/\/account/);
+    await expect(page.getByRole('heading', { name: 'Наши преимущества' })).toBeVisible();
+});
+
 test('recover: без token показывает форму запроса ссылки (positive)', async ({ page }) => {
     await installMockApi(page, { role: 'guest' });
     await page.goto('/recover');

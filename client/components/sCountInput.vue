@@ -56,7 +56,7 @@ function decrease() {
                     v-if="isRemove"
                     class="mdi-delete-outline mdi v-icon notranslate s-count-input__remove"
                 />
-                <template v-else>-</template>
+                <span v-else class="s-count-input__glyph">−</span>
             </vs-button>
             <vs-input
                 v-model="count"
@@ -72,7 +72,7 @@ function decrease() {
                 aria-label="Увеличить количество"
                 @click="count < max ? (count += 1) : void 0"
             >
-                +
+                <span class="s-count-input__glyph">+</span>
             </vs-button>
         </div>
     </div>
@@ -103,24 +103,37 @@ function decrease() {
 
     :deep(.s-count-input__less.vs-button__size--small .vs-button__content),
     :deep(.s-count-input__more.vs-button__size--small .vs-button__content) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
         width: 28px;
         height: 28px;
         padding: 0;
         line-height: 1;
     }
 
+    :deep(.s-count-input__glyph) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        font-size: 18px;
+        line-height: 18px;
+    }
+
     &__less {
         position: absolute;
-        top: 8px;
+        top: 50%;
         left: 0;
-        transform: translateX(-50%);
+        transform: translate(-50%, -50%);
     }
 
     &__more {
         position: absolute;
-        top: 8px;
+        top: 50%;
         right: 0;
-        transform: translateX(35%);
+        transform: translate(35%, -50%);
     }
 
     &__remove {
